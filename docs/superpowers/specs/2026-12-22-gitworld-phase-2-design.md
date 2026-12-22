@@ -1,6 +1,6 @@
 # GitWorld Phase 2: from showcase to product
 
-Status: Madhesh asked for the remaining phases to be completed in one go. Choices below are the author's and open to change.
+Status: built. Madhesh asked for the remaining phases to be completed in one go. Choices below are the author's and open to change.
 
 ## Intent
 Someone who has never used Git can finish the game and then use Git at work, including the parts tutorials skip: undoing mistakes and working with other people.

@@ -19,7 +19,7 @@ export function TopBar() {
       <nav className="bar" aria-label="Main">
         <Link href="/world" className="brand">GitWorld</Link>
         <div className="bar-links">
-          <Link href="/practice" aria-current={at('/practice')}>Practice{due > 0 && <b><span className="sr">, </span>{due}<span className="sr"> due</span></b>}</Link>
+          <Link href="/practice" aria-current={at('/practice')}>Practice{due > 0 && <b><span className="sr">, </span>{due > 9 ? '9+' : due}<span className="sr"> due</span></b>}</Link>
           <Link href="/sandbox" aria-current={at('/sandbox')}>Sandbox</Link>
         </div>
         <div className="bar-level">

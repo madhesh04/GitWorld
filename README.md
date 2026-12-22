@@ -1,6 +1,6 @@
 # GitWorld
 
-**Learn Git by watching it move.** Type a command and see what it does to your history, then cross six lands from your first repository to rebasing.
+**Learn Git by watching it move.** Type a command and see what it does to your history, then cross eight lands, from your first repository to rescuing one that went wrong.
 
 [Play it](https://gitnexa.vercel.app), no account needed.
 
@@ -10,10 +10,13 @@
 
 ## What is in it
 
-- **A Git simulator** that keeps real repository state: commits, branches, staging, merges, conflicts, rebases and a remote. Challenges check that state, so any route that works counts.
+- **A Git simulator** that keeps real repository state: commits, branches, staging, merges, conflicts, rebases (interactive too), stashes, tags, the reflog, and a server that teammates push to. Challenges check that state, so any route that works counts.
 - **A live commit graph** that animates every change, including rebased commits being replayed while the originals fade.
-- **24 lessons and 7 challenges**, each lesson with demos you run step by step.
-- **Guest play.** Progress is saved in the browser. Signing in with GitHub adds it to a cloud save.
+- **8 lands, 32 lessons, 9 challenges.** Every lesson ends with a question, and nearly all have a task to do in the terminal. One challenge is a whole pull request, reviewer included.
+- **A coach** that reads the repository and says what is in the way, and a worked answer for every task.
+- **Practice.** Finished lessons come back after 1, 3, 7, 16 and 35 days. Anything missed comes back the next day.
+- **A sandbox** for trying things.
+- **Guest play.** Progress is saved in the browser. Signing in with GitHub adds it to a cloud save, which players can delete from their profile.
 - **Pixel art drawn in code**: the map, the scenery and every sprite.
 
 ## Run it
@@ -55,7 +58,7 @@ npm test
 npm run build && npm run test:e2e
 ```
 
-The first includes `tests/git`, which runs the same commands through the simulator and through the `git` on your machine and compares files, staging, history, branches and `git status` text. It covers scripted scenarios and randomly generated histories; set `BATCH=2` (or 3, 4, ...) to try new random ones.
+The first includes `tests/git`, which runs the same commands through the simulator and through the `git` on your machine and compares files, staging, history, branches and `git status` text. A second clone plays the teammate. It covers scripted scenarios and randomly generated histories; set `BATCH=2` (or 3, 4, ...) to try new random ones.
 
 ## Where things are
 
@@ -63,7 +66,7 @@ The first includes `tests/git`, which runs the same commands through the simulat
 |---|---|
 | `lib/git` | The simulator. No React, no browser APIs |
 | `lib/game` | Challenges, curriculum, levels, progress rules |
-| `lib/content` | Lesson text and demos |
+| `lib/content` | Lesson text and demos (`lessons.ts`), tasks and questions (`practice.ts`) |
 | `lib/firebase` | Sign-in and cloud saves |
 | `components/git` | Terminal, commit graph, file editor |
 | `components/game` | Screens |
@@ -71,7 +74,7 @@ The first includes `tests/git`, which runs the same commands through the simulat
 
 ## Known limits
 
-- No `stash`, `tag`, `cherry-pick`, `revert` or interactive rebase. The terminal says so when you try them.
+- No `bisect`, `blame`, `worktree` or submodules. The terminal says so when you try them.
 - Merging branches that already have several common ancestors can differ from Git. No lesson or challenge builds such a history.
 
 ## License
