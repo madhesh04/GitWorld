@@ -6,7 +6,7 @@ export interface Layout { nodes: Node[]; cols: number; lanes: number; laneOf: Re
 
 /** Places commits on a grid: columns by creation order, one lane per line of work. `main` is lane 0. */
 export function layout(repo: Repo): Layout {
-  const live = new Set([headId(repo), ...Object.values(repo.branches), repo.op?.kind === 'merge' ? repo.op.theirs : null].flatMap(t => [...reachable(repo, t)]));
+  const live = new Set([headId(repo), ...Object.values(repo.branches), ...Object.values(repo.origin?.branches ?? {}), ...Object.values(repo.tags), repo.op?.kind === 'merge' ? repo.op.theirs : null].flatMap(t => [...reachable(repo, t)]));
   const all = Object.values(repo.commits).sort((a, b) => a.seq - b.seq);
   const lane: Record<string, number> = {};
   const laneOf: Record<string, number> = {};

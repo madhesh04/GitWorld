@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { currentFiles, currentRepo, headBranch, short } from '@/lib/git';
 import type { Sim } from './useSim';
 
-const COMMANDS = ['add', 'branch', 'checkout', 'clone', 'commit', 'diff', 'help', 'init', 'log', 'merge', 'push', 'rebase', 'reset', 'restore', 'show', 'status', 'switch'];
+const COMMANDS = ['add', 'branch', 'checkout', 'cherry-pick', 'clone', 'commit', 'diff', 'fetch', 'help', 'init', 'log', 'merge', 'pull', 'push', 'rebase', 'reflog', 'reset', 'restore', 'revert', 'show', 'stash', 'status', 'switch', 'tag'];
 
 function completions(sim: Sim, input: string): string[] {
   const words = input.split(/\s+/);

@@ -1,4 +1,5 @@
-import { createWorld, hasMarkers, headBranch, history, isAncestor, isClean, type Repo, type World } from '@/lib/git';
+import { createWorld, hasMarkers, headBranch, history, isAncestor, isClean, serverFiles, serverHistory, type Repo, type World } from '@/lib/git';
+import { playAll } from './steps';
 
 export interface Goal { label: string; met: (w: World, ran: string[]) => boolean }
 
@@ -11,18 +12,22 @@ export interface Challenge {
   hints: string[];
   world: () => World;
   goals: Goal[];
+  /** Set when the challenge has a pull request. Says what the reviewer thinks of the pushed branch. */
+  review?: (r: Repo, branch: string) => { ok: boolean; say: string };
 }
 
-const repo = (w: World, path = '~/project'): Repo | null => w.folders[path]?.repo ?? null;
-const goal = (label: string, met: (r: Repo, w: World, ran: string[]) => boolean): Goal => ({
+export const repo = (w: World, path = '~/project'): Repo | null => w.folders[path]?.repo ?? null;
+export const goal = (label: string, met: (r: Repo, w: World, ran: string[]) => boolean): Goal => ({
   label, met: (w, ran) => { const r = repo(w); return !!r && met(r, w, ran); },
 });
 
 /** Newest commit on a branch, or undefined when the branch is missing. */
-const tip = (r: Repo, b: string) => (Object.hasOwn(r.branches, b) ? r.commits[r.branches[b]] : undefined);
-const past = (r: Repo, b: string) => history(r, tip(r, b)?.id);
-const holds = (r: Repo, b: string, message: string) => past(r, b).some(c => c.message === message);
-const linear = (r: Repo, b: string) => past(r, b).every(c => c.parents.length < 2);
+export const tip = (r: Repo, b: string) => (Object.hasOwn(r.branches, b) ? r.commits[r.branches[b]] : undefined);
+export const past = (r: Repo, b: string) => history(r, tip(r, b)?.id);
+export const holds = (r: Repo, b: string, message: string) => past(r, b).some(c => c.message === message);
+export const linear = (r: Repo, b: string) => past(r, b).every(c => c.parents.length < 2);
+
+const harbor = (label: string, met: (r: Repo) => boolean): Goal => ({ label, met: w => { const r = repo(w, '~/harbor') ?? repo(w, '~/project/harbor'); return !!r?.origin && met(r); } });
 
 export const BADGE_XP = 75;
 
@@ -116,6 +121,46 @@ export const CHALLENGES: Record<string, Challenge> = {
       goal('Both of your commits survived', r => holds(r, 'feature-quest', 'feat: burn incense') && holds(r, 'feature-quest', 'feat: ring the bell')),
       goal('History is one straight line', r => holds(r, 'feature-quest', 'chore: sweep the steps') && linear(r, 'feature-quest')),
       goal('No rebase left unfinished', r => isClean(r) && holds(r, 'feature-quest', 'chore: sweep the steps')),
+    ],
+  },
+  remote: {
+    id: 'remote', title: 'Ship it together', xp: 225, badge: 'HARBORMASTER',
+    intro: 'Take one change all the way. On a branch called `harbor-bell`, add `bell.txt` and push it. Open a pull request, answer the reviewer, merge it, then bring your own `main` up to date.',
+    hints: ['`git switch -c harbor-bell`, then create `bell.txt` with `echo "bronze" > bell.txt`, add it and commit it.', '`git push -u origin harbor-bell` sends the branch to the server. The pull request button appears once the server has it.', 'The reviewer wants a second commit on the same branch. Commit it and `git push` again: the pull request updates itself.', 'After merging, your `main` is behind. `git switch main`, then `git pull`.'],
+    world: () => playAll(createWorld(), [{ run: 'git clone https://github.com/gitworld/harbor.git' }, { run: 'cd harbor' }]),
+    review: (r, b) => {
+      const f = serverFiles(r, b);
+      if (f['bell.txt'] === undefined) return { ok: false, say: "I don't see bell.txt on this branch yet." };
+      if (!/bell/i.test(f['README.md'] ?? '')) return { ok: false, say: 'Nice bell. Please mention it in README.md too, so people know it is there.' };
+      return { ok: true, say: 'That reads well. Approved.' };
+    },
+    goals: [
+      harbor('harbor-bell is on the server', r => !!r.origin!.server['harbor-bell'] || r.origin!.pulls.some(p => p.branch === 'harbor-bell')),
+      harbor('A pull request is open for it', r => r.origin!.pulls.some(p => p.branch === 'harbor-bell')),
+      harbor('The reviewer approved and it is merged', r => r.origin!.pulls.some(p => p.branch === 'harbor-bell' && p.merged) && /bell/i.test(serverFiles(r, 'main')['README.md'] ?? '')),
+      harbor('Your own main has it too', r => r.origin!.pulls.some(p => p.merged) && r.branches.main === serverHistory(r, 'main')[0]?.id),
+    ],
+  },
+  rescue: {
+    id: 'rescue', title: 'The bad release', xp: 250, badge: 'LIGHTKEEPER',
+    intro: 'The commit "feat: add a whirlpool" sank three ships, and everyone already has it. Undo it on `main` without rewriting history. Then take only "fix: relight the lamp" from the `hotfix` branch. Your half-written lines in `logbook.txt` must survive, uncommitted.',
+    hints: ['Your unfinished edit is in the way. `git stash` puts it aside.', '`git log --oneline` shows the commit id. `git revert <id>` adds a commit that undoes it.', '`git log --oneline hotfix` lists that branch. `git cherry-pick <id>` copies one commit.', '`git stash pop` brings your edit back.'],
+    world: () => createWorld({ 'lamp.txt': 'dark\n', 'logbook.txt': 'Day 1: calm\n\nCrew: four\n' }, [
+      'git init', 'git add .', 'git commit -m "feat: build the lighthouse"',
+      'git switch -c hotfix', { 'lamp.txt': 'lit\n' }, 'git commit -am "fix: relight the lamp"', { 'mirror.txt': 'cracked, do not ship\n' }, 'git add .', 'git commit -m "wip: half a mirror"',
+      'git switch main', { 'whirlpool.txt': 'spinning\n', 'logbook.txt': 'Day 1: whirlpool added\n\nCrew: four\n' }, 'git add .', 'git commit -m "feat: add a whirlpool"',
+      { 'stairs.txt': '199 steps\n' }, 'git add .', 'git commit -m "feat: carve the stairs"',
+      { 'logbook.txt': 'Day 1: whirlpool added\n\nCrew: four\nDay 2: fog, and\n' },
+    ]),
+    goals: [
+      goal('The whirlpool is gone from main', r => holds(r, 'main', 'feat: carve the stairs') && tip(r, 'main')!.files['whirlpool.txt'] === undefined),
+      goal('History still shows it was there', r => holds(r, 'main', 'feat: add a whirlpool') && holds(r, 'main', 'feat: carve the stairs') && tip(r, 'main')!.files['whirlpool.txt'] === undefined),
+      goal('The lamp fix is on main, without the broken mirror', r => {
+        const f = tip(r, 'main')?.files;
+        return !!f && f['lamp.txt'] === 'lit\n' && f['mirror.txt'] === undefined;
+      }),
+      goal('Your logbook edit is back, uncommitted', r => !r.op && headBranch(r) === 'main' && r.stash.length === 0 && /Day 2: fog/.test(r.work['logbook.txt'] ?? '') && !hasMarkers(r.work['logbook.txt'] ?? '')
+        && !/Day 2: fog/.test(tip(r, 'main')?.files['logbook.txt'] ?? '') && tip(r, 'main')!.files['whirlpool.txt'] === undefined),
     ],
   },
   master: {

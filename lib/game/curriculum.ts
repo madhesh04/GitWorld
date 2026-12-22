@@ -1,4 +1,4 @@
-export type ZoneId = 'init' | 'stage' | 'forge' | 'branch' | 'merge' | 'rebase';
+export type ZoneId = 'init' | 'stage' | 'forge' | 'branch' | 'merge' | 'rebase' | 'remote' | 'rescue';
 
 export interface Lesson { id: string; title: string; sub: string; xp: number; minutes: number }
 export interface Zone { id: ZoneId; name: string; desc: string; lessons: Lesson[] }
@@ -41,6 +41,18 @@ export const ZONES: Zone[] = [
     l('git-rebase', 'git rebase', 'Replay your work on top of main', 200, 3),
     l('interactive-rebase', 'Interactive rebase', 'Tidy commits before you share them', 250, 3),
     l('force-push', 'git push --force', 'Publish rewritten history safely', 150, 2),
+  ] },
+  { id: 'remote', name: 'Remote Harbor', desc: 'Trade work with other people', lessons: [
+    l('git-fetch', 'git fetch', 'See what others did, without touching your work', 125, 3),
+    l('git-pull', 'git pull', 'Bring their work into yours', 150, 4),
+    l('push-refused', 'When a push is refused', 'Someone got there first', 175, 4),
+    l('pull-requests', 'Pull requests', 'Propose, review, merge', 200, 5),
+  ] },
+  { id: 'rescue', name: 'Lighthouse Point', desc: 'Find your way back from anything', lessons: [
+    l('git-stash', 'git stash', 'Put half-done work aside', 150, 3),
+    l('git-revert', 'git revert', 'Undo a commit everyone already has', 175, 3),
+    l('cherry-pick', 'git cherry-pick', 'Take one commit, leave the rest', 150, 3),
+    l('git-reflog', 'git reflog', 'Recover work you thought was gone', 200, 4),
   ] },
 ];
 

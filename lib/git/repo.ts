@@ -3,12 +3,12 @@ import type { Commit, Files, Repo, ReflogEntry, World } from './types';
 export function emptyRepo(work: Files = {}): Repo {
   return {
     commits: {}, branches: {}, head: { type: 'branch', name: 'main' },
-    index: {}, work, op: null, config: {}, origin: null, reflog: [], seq: 0,
+    index: {}, work, op: null, stash: [], tags: {}, config: {}, origin: null, reflog: [], seq: 0,
   };
 }
 
 /** Deterministic 40-character id, so tests and replays are stable. */
-function hashId(input: string): string {
+export function hashId(input: string): string {
   let out = '';
   for (let n = 0; n < 5; n++) {
     let h = 0x811c9dc5 ^ (n * 0x9e3779b1);
@@ -32,8 +32,8 @@ export function headFiles(repo: Repo): Files {
   return id ? repo.commits[id].files : {};
 }
 
-export function log(repo: Repo, action: ReflogEntry['action'], id: string): ReflogEntry[] {
-  return [...repo.reflog, { branch: headBranch(repo), action, id }];
+export function log(repo: Repo, action: ReflogEntry['action'], id: string, note?: string): ReflogEntry[] {
+  return [...repo.reflog, { branch: headBranch(repo), action, id, note }];
 }
 
 /** Points the current branch, or a detached HEAD, at a commit. */
@@ -88,6 +88,8 @@ export function resolve(repo: Repo, ref: string): string | null {
   let id: string | null = null;
   if (name === 'HEAD' || name === '@') id = headId(repo);
   else if (Object.hasOwn(repo.branches, name)) id = repo.branches[name];
+  else if (Object.hasOwn(repo.tags, name)) id = repo.tags[name];
+  else if (/^HEAD@\{\d+\}$/.test(name)) id = repo.reflog.at(-1 - Number(name.slice(6, -1)))?.id ?? null;
   else if (name.startsWith('origin/')) id = repo.origin?.branches[name.slice(7)] ?? null;
   else if (/^[0-9a-f]{4,40}$/.test(name)) {
     const hits = Object.keys(repo.commits).filter(x => x.startsWith(name));

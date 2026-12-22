@@ -1,17 +1,21 @@
 'use client';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useState } from 'react';
 import { BADGES, Sprite, titleCase } from '@/components/art/Sprite';
 import { ALL_ITEMS, ZONES } from '@/lib/game/curriculum';
 import { levelFor } from '@/lib/game/levels';
 import { isZoneClear, totalXp } from '@/lib/game/progress';
+import { Footer } from './Footer';
 import { canSignIn, useGame } from './GameProvider';
 
 const SITE = 'https://gitnexa.vercel.app';
 const SAVE_TEXT = { guest: 'Saved in this browser only', saving: 'Saving to your account', saved: 'Saved to your account', failed: 'Not saved to your account yet' };
 
 export function ProfileView() {
-  const { progress, account, save, ready, signIn, signOut } = useGame();
+  const { progress, account, save, ready, signIn, signOut, resetGuest, deleteAccount } = useGame();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   if (!ready) return <div className="loading" aria-busy="true" />;
   const xp = totalXp(progress), level = levelFor(xp);
@@ -50,6 +54,22 @@ export function ProfileView() {
       <ul className="badges">
         {badges.map(b => <li key={b.id} className={b.on ? '' : 'off'}><Sprite name={b.sprite} size={44} /><div><b>{titleCase(b.id)}</b><span>{b.on ? 'Earned' : b.how}</span></div></li>)}
       </ul>
+      <h2>Your data</h2>
+      <p className="muted" style={{ marginTop: 8 }}>{account ? 'Deleting removes your save and your GitWorld account for good. Your GitHub account is not affected.' : 'Your progress lives only in this browser. Starting over clears it for good.'} <Link href="/privacy">What GitWorld stores</Link></p>
+      <div className="row" style={{ marginTop: 16 }}>
+        {!asking ? <button className="btn btn-quiet" onClick={() => setAsking(true)}>{account ? 'Delete my account' : 'Start over'}</button> : (
+          <>
+            <button className="btn btn-danger" disabled={busy} onClick={async () => {
+              if (!account) { resetGuest(); setMessage('Your progress was cleared.'); setAsking(false); return; }
+              setBusy(true);
+              setMessage(await deleteAccount() ?? 'Your account and save were deleted.');
+              setBusy(false); setAsking(false);
+            }}>{account ? 'Yes, delete everything' : 'Yes, clear my progress'}</button>
+            <button className="btn btn-quiet" disabled={busy} onClick={() => setAsking(false)}>Keep it</button>
+          </>
+        )}
+      </div>
+      <Footer />
     </main>
   );
 }

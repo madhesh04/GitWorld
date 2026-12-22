@@ -1,13 +1,14 @@
 'use client';
 import { useState } from 'react';
-import { createWorld, currentFiles, exec, writeFiles, type Files, type World } from '@/lib/git';
+import { createWorld, type Files, type World } from '@/lib/git';
+import { play, type Move } from '@/lib/game/steps';
 import { CommitGraph } from './CommitGraph';
 import { FileLanes } from './FileLanes';
 
 export interface Demo {
   files?: Files;
   setup?: (string | Files)[];
-  steps: { run?: string; write?: Files; say: string }[];
+  steps: (Move & { say: string })[];
   /** Also show where files stand. */
   lanes?: boolean;
 }
@@ -24,8 +25,7 @@ export function GraphPlayer({ demo }: { demo: Demo }) {
 
   const forward = () => {
     if (!step) return;
-    const w = step.write ? writeFiles(world, { ...currentFiles(world), ...step.write }) : world;
-    const r = step.run ? exec(w, step.run) : { world: w, out: [] };
+    const r = play(world, step);
     setWorlds([...worlds, r.world]);
     setOut(r.out.map(o => o.text));
   };
@@ -38,7 +38,7 @@ export function GraphPlayer({ demo }: { demo: Demo }) {
         {done ? <><p>{done.say}</p>{done.run && <pre><b>$ {done.run}</b>{out.length ? '\n' + out.slice(0, 9).join('\n') : ''}</pre>}</> : <p>Press the command to run it and watch what happens.</p>}
       </figcaption>
       <div className="row">
-        {step ? <button type="button" className="btn" onClick={forward}>{step.run ? <code>{step.run}</code> : 'Next'}</button> : <span className="player-done">That is the whole story.</span>}
+        {step ? <button type="button" className="btn" onClick={forward}>{step.run ? <code>{step.run}</code> : step.mate ? 'A teammate pushes' : 'Next'}</button> : <span className="player-done">That is the whole story.</span>}
         {at > 0 && <button type="button" className="btn btn-quiet" onClick={() => { setWorlds([start()]); setOut([]); }}>Start over</button>}
         <span className="player-count">{at} of {demo.steps.length}</span>
       </div>

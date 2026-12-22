@@ -146,6 +146,7 @@ export const LESSON_BODY: Record<string, Block[]> = {
         { run: 'git diff --staged', say: 'This is what the next commit will contain.' },
       ],
     }),
+    note('Read your own diff before every commit. It is the cheapest review you will ever get, and it catches leftover debug lines and secrets.'),
   ],
   'commit-basics': [
     p('A **commit** is a snapshot of your whole project, plus a message, an author and a link to the commit before it. That link is what turns separate snapshots into a history.'),
@@ -209,6 +210,7 @@ export const LESSON_BODY: Record<string, Block[]> = {
         { run: 'git switch main', say: 'Go back, and torch.txt disappears from the folder. It is not lost: it belongs to feature.' },
       ],
     }),
+    note('Common mistake: starting work and only then noticing you are on main. No harm done. `git switch -c <name>` takes your uncommitted changes with you.'),
   ],
   'git-branch': [
     p('`git branch` lists, creates, renames and deletes branches. It never moves you.'),
@@ -221,6 +223,7 @@ export const LESSON_BODY: Record<string, Block[]> = {
         { run: 'git branch -d login', say: 'Deleted. Git refuses this if the branch holds commits you would lose.' },
       ],
     }),
+    note('Name branches after the work, not the person: `fix-login-timeout` still makes sense to someone else next month. `johns-branch` does not.'),
   ],
   'git-checkout': [
     p('`git checkout` moves you to another branch and updates your files to match it. It is the older command, and you will see it in most tutorials.'),
@@ -326,8 +329,12 @@ export const LESSON_BODY: Record<string, Block[]> = {
   'interactive-rebase': [
     p('Before sharing a branch, you may want to tidy it: combine a "fix typo" commit with the one it fixes, or reword a message. `git rebase -i` opens a list of your commits and lets you decide what happens to each.'),
     code('$ git rebase -i HEAD~3', 'pick   a1b2c3d feat: add login form', 'squash b2c3d4e fix typo', 'reword c3d4e5f add tests'),
-    p('**pick** keeps a commit. **squash** folds it into the one above. **reword** changes its message. **drop** removes it. Reorder the lines to reorder the commits.'),
-    note('The terminal in this game does not open this list yet. Try it in a practice repository on your own machine.'),
+    p('**pick** keeps a commit. **squash** folds it into the one above and joins their messages. **fixup** does the same but keeps only the first message. **reword** changes its message. **drop** removes it. Reorder the lines to reorder the commits.'),
+    play({
+      files: GATE, setup: ['git init', 'git add .', 'git commit -m "feat: raise the gate"', { 'torch.txt': 'lti\n' }, 'git add .', 'git commit -m "feat: light a torch"', { 'torch.txt': 'lit\n' }, 'git commit -am "fix typo"', { 'rope.txt': 'coiled\n' }, 'git add .', 'git commit -m "feat: hang a rope"'],
+      steps: [{ run: 'git rebase -i HEAD~3', plan: ['pick', 'fixup', 'pick'], say: 'We chose fixup for "fix typo", which folds it into the commit above and keeps that message. Three commits became two.' }],
+    }),
+    note('In a real terminal this list opens in a text editor. You change the first word of each line, save and close. Here you get buttons instead.'),
   ],
   'force-push': [
     p('After a rebase or an amend, your branch no longer contains the commits you pushed earlier. A normal push is refused, because it would throw them away.'),
@@ -340,5 +347,122 @@ export const LESSON_BODY: Record<string, Block[]> = {
       ],
     }),
     note('Prefer `--force-with-lease` to `--force`. It stops if someone else pushed since you last looked, instead of erasing their work. Never force-push a branch that others share.'),
+  ],
+  'git-fetch': [
+    p('Other people push while you work, and your repository does not know until it asks. `git fetch` asks. It downloads new commits and updates your record of the server, and it touches nothing of yours.'),
+    p('That record has its own name: `origin/main` is where main was on the server **the last time you looked**.'),
+    play({
+      setup: ['git clone https://github.com/gitworld/starter.git', 'cd starter'],
+      steps: [
+        { mate: { branch: 'main', message: 'feat: open a tavern', files: { 'tavern.txt': 'open\n' } }, say: 'A teammate just pushed. Nothing changed here, because you have not asked.' },
+        { run: 'git status', say: 'Git even says you are up to date. It is comparing with the last thing it saw.' },
+        { run: 'git fetch', say: 'Now you can see their commit. origin/main moved. Your main did not.' },
+        { run: 'git log --oneline main..origin/main', say: 'Two dots mean: what does the second one have that the first does not?' },
+      ],
+    }),
+    note('Because fetch never changes your files, you can run it at any moment, even in the middle of something.'),
+  ],
+  'git-pull': [
+    p('`git pull` is two commands in one: a fetch, then a merge of what arrived. If only the server has moved, that is a fast-forward and you will hardly notice.'),
+    play({
+      setup: ['git clone https://github.com/gitworld/starter.git', 'cd starter'],
+      steps: [
+        { mate: { branch: 'main', message: 'feat: open a tavern', files: { 'tavern.txt': 'open\n' } }, say: 'A teammate pushes.' },
+        { run: 'git pull', say: 'Fetched and fast-forwarded in one go.' },
+      ],
+    }),
+    h('When you have both moved'),
+    p('If you also have commits of your own, the histories have split, and Git asks how you want them joined.'),
+    play({
+      setup: ['git clone https://github.com/gitworld/starter.git', 'cd starter', { 'well.txt': 'deep\n' }, 'git add .', 'git commit -m "feat: dig a well"'],
+      steps: [
+        { mate: { branch: 'main', message: 'feat: open a tavern', files: { 'tavern.txt': 'open\n' } }, say: 'You each have a commit that the other lacks.' },
+        { run: 'git pull', say: 'Git stops and explains the choice. Nothing is broken.' },
+        { run: 'git pull --rebase', say: 'Your commit was replayed after theirs. `--no-rebase` would have made a merge commit instead.' },
+      ],
+    }),
+    note('Teams usually settle on one style. `git config --global pull.rebase true` makes rebasing the default, so Git stops asking.'),
+  ],
+  'push-refused': [
+    p('Sooner or later you will see this.'),
+    code('$ git push', '! [rejected]        main -> main (fetch first)', 'error: failed to push some refs'),
+    p('It looks alarming and means something simple: the server has a commit you do not. If Git accepted your push, that commit would vanish from main. So it asks you to bring the new work in first.'),
+    play({
+      setup: ['git clone https://github.com/gitworld/starter.git', 'cd starter', { 'well.txt': 'deep\n' }, 'git add .', 'git commit -m "feat: dig a well"'],
+      steps: [
+        { mate: { branch: 'main', message: 'feat: open a tavern', files: { 'tavern.txt': 'open\n' } }, say: 'Your teammate is a minute faster.' },
+        { run: 'git push', say: 'Refused. Your commit is safe, and so is theirs.' },
+        { run: 'git pull --rebase', say: 'Bring theirs in and put yours on top.' },
+        { run: 'git push', say: 'Accepted. Nobody lost anything.' },
+      ],
+    }),
+    note('Never answer this message with `--force`. That deletes the commit Git is trying to protect. Forcing is only for a branch that you alone use and have rewritten on purpose.'),
+  ],
+  'pull-requests': [
+    p('On most teams nobody pushes straight to main. You push a branch and open a **pull request**: a page that says "here is a change, please look before it goes in". GitLab calls the same thing a merge request.'),
+    h('How one goes'),
+    p('**1.** Create a branch and commit to it. **2.** Push the branch. **3.** Open the pull request on the website. **4.** Someone reads it and asks for changes. **5.** You commit again and push, and the pull request updates itself. **6.** It is approved and merged on the server.'),
+    p('Then comes the step everyone forgets: the merge happened **on the server**, so your own main is now behind. Switch to it and pull.'),
+    play({
+      setup: ['git clone https://github.com/gitworld/starter.git', 'cd starter'],
+      steps: [
+        { run: 'git switch -c add-bridge', say: 'A branch for one change.' },
+        { write: { 'bridge.txt': 'oak\n' }, run: 'git add . && git commit -m "feat: build a bridge"', say: 'The change itself.' },
+        { run: 'git push -u origin add-bridge', say: 'The server has the branch now, and GitHub offers to open a pull request. -u links the two, so next time `git push` is enough.' },
+      ],
+    }),
+    note('Keep pull requests small. A reviewer reads fifty lines with care and skims five hundred.'),
+  ],
+  'git-stash': [
+    p('You are halfway through something, too rough to commit, and you need to be on another branch. `git stash` takes your uncommitted changes off the table and keeps them for later.'),
+    play({
+      files: GATE, setup: ['git init', 'git add .', 'git commit -m "feat: raise the gate"', 'git branch hotfix', { 'gate.txt': 'open\nhalf-painted\n' }], lanes: true,
+      steps: [
+        { run: 'git stash', say: 'The folder is clean again. Your edit is in the stash.' },
+        { run: 'git switch hotfix', say: 'Go and do the urgent thing.' },
+        { run: 'git switch main', say: 'Come back.' },
+        { run: 'git stash pop', say: 'Your half-finished edit returns, and the stash is empty.' },
+      ],
+    }),
+    p('`git stash list` shows what is waiting. `git stash push -m "half-painted gate"` gives it a name, which you will be grateful for when there are three of them.'),
+    note('A stash is for minutes or hours. If the work will wait for days, commit it to a branch instead. Forgotten stashes are where work goes to die.'),
+  ],
+  'git-revert': [
+    p('A bad commit is on main and everyone has pulled it. Removing it from history would leave everyone with a different past from yours. Instead, `git revert` adds a **new commit that does the opposite**.'),
+    play({
+      files: GATE, setup: ['git init', 'git add .', 'git commit -m "feat: raise the gate"', { 'gate.txt': 'removed\n' }, 'git commit -am "chore: remove the gate"', { 'rope.txt': 'coiled\n' }, 'git add .', 'git commit -m "feat: hang a rope"'], lanes: true,
+      steps: [
+        { run: 'git log --oneline', say: 'Find the commit to undo. Here it is the middle one, which HEAD~1 also names.' },
+        { run: 'git revert HEAD~1', say: 'The gate is back, and so is the record of what happened. The rope was not touched.' },
+      ],
+    }),
+    h('Which undo do I need?'),
+    p('**Not committed yet**: `git restore <file>`. **Committed but not pushed**: `git commit --amend` or `git reset`. **Already shared**: `git revert`.'),
+    note('Reverting an old commit can conflict, if later work changed the same lines. You settle it exactly like a merge conflict.'),
+  ],
+  'cherry-pick': [
+    p('Sometimes you want one commit from another branch and not the rest: a bug fix sitting among unfinished experiments, say. `git cherry-pick` copies a single commit onto the branch you are on.'),
+    play({
+      files: GATE, setup: ['git init', 'git add .', 'git commit -m "feat: raise the gate"', 'git switch -c experiment', { 'gate.txt': 'open\noiled\n' }, 'git commit -am "fix: oil the hinges"', { 'moat.txt': 'crocodiles?\n' }, 'git add .', 'git commit -m "wip: crocodiles"', 'git switch main'],
+      steps: [
+        { run: 'git log --oneline experiment', say: 'You want the fix, not the crocodiles.' },
+        { run: 'git cherry-pick experiment~1', say: 'A copy of the fix is on main. The original has not moved.' },
+      ],
+    }),
+    note('It is a copy, so the same change now exists as two commits. If you find yourself picking many commits from one branch, you probably want to merge or rebase it.'),
+  ],
+  'git-reflog': [
+    p('Git is hard to lose work in. Even after a reset, a bad rebase or a deleted branch, the commits are still there. You have only lost the **name** that led to them.'),
+    p('`git reflog` is the list of everywhere HEAD has been. `HEAD@{1}` means "where I was one move ago".'),
+    play({
+      files: GATE, setup: ['git init', 'git add .', 'git commit -m "feat: raise the gate"', { 'torch.txt': 'lit\n' }, 'git add .', 'git commit -m "feat: light a torch"', { 'rope.txt': 'coiled\n' }, 'git add .', 'git commit -m "feat: hang a rope"'],
+      steps: [
+        { run: 'git reset --hard HEAD~2', say: 'A disaster: two commits gone. The map shows them faded, because no branch leads there.' },
+        { run: 'git log --oneline', say: 'The log agrees. They are not in your history.' },
+        { run: 'git reflog', say: 'But the reflog remembers. HEAD@{1} is where you stood before the reset.' },
+        { run: 'git reset --hard HEAD@{1}', say: 'Everything is back.' },
+      ],
+    }),
+    note('Two limits. Git clears out unreachable commits after a few weeks at the earliest, and it can only bring back what was committed. `reset --hard` destroys uncommitted edits for good.'),
   ],
 };

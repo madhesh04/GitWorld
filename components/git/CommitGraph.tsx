@@ -54,6 +54,8 @@ export function CommitGraph({ world, compact = false }: { world: World; compact?
   for (const [b, id] of Object.entries(repo.branches)) if (b !== here) label(id, b, 'local');
   for (const [b, id] of Object.entries(repo.origin?.branches ?? {})) label(id, `origin/${b}`, 'remote');
 
+  for (const [t, id] of Object.entries(repo.tags)) label(id, `tag ${t}`, 'remote');
+
   const stack = (lane: number) => Math.max(1, ...plan.nodes.filter(n => (lane ? n.lane > 0 : n.lane === 0)).map(n => labels[n.id]?.length ?? 0));
   const top = 24 + stack(0) * 24;
   const x = (col: number) => PAD + col * DX, y = (lane: number) => top + lane * DY;

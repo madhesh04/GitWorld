@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BADGES, Sprite, titleCase, type SpriteName } from '@/components/art/Sprite';
 import { levelFor } from '@/lib/game/levels';
-import { EMPTY, complete, mergeProgress, parseProgress, serialize, totalXp, visit, type Attempt, type Progress } from '@/lib/game/progress';
+import { EMPTY, complete, isDone, mergeProgress, parseProgress, recall, serialize, totalXp, visit, type Attempt, type Progress } from '@/lib/game/progress';
 import type { Account } from '@/lib/firebase/account';
 
 export const canSignIn = !!process.env.NEXT_PUBLIC_FIREBASE_API_KEY && !!process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
@@ -17,6 +17,12 @@ interface Game {
   /** False until saved progress has loaded, so pages don't flash a locked state. */
   ready: boolean;
   finish: (item: string, attempt?: Attempt, quiet?: boolean) => void;
+  /** Files a practice result for a lesson. */
+  practise: (lesson: string, remembered: boolean) => void;
+  /** Wipes this browser's guest progress. */
+  resetGuest: () => void;
+  /** Deletes the account and its save. Returns a problem to show, or null. */
+  deleteAccount: () => Promise<string | null>;
   signIn: () => Promise<string | null>;
   signOut: () => Promise<void>;
   retrySave: () => void;
@@ -139,6 +145,36 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     for (const b of after.badges.filter(x => !before.badges.includes(x))) toast({ sprite: BADGES[b]?.sprite ?? 'star', title: titleCase(b), body: 'New badge' });
   }, [persist, put, toast]);
 
+  const practise = useCallback((lesson: string, remembered: boolean) => {
+    if (!isDone(now.current.progress, lesson)) return;
+    put(recall(now.current.progress, lesson, remembered));
+    persist();
+  }, [persist, put]);
+
+  const resetGuest = useCallback(() => {
+    if (now.current.account) return;
+    drop(GUEST);
+    put(visit(EMPTY));
+    write(GUEST, now.current.progress);
+  }, [put]);
+
+  const deleteAccount = useCallback(async () => {
+    const who = now.current.account;
+    if (!who) return null;
+    try {
+      const { eraseAccount } = await import('@/lib/firebase/account');
+      await eraseAccount(who);
+      drop(backup(who.uid)); drop(GUEST);
+      return null;
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return 'Nothing was deleted: the GitHub window was closed before you confirmed.';
+      console.error('Delete failed', e);
+      if (code === 'permission-denied') return 'Your save could not be deleted, so nothing was removed. Please report this on GitHub so we can delete it for you.';
+      return 'The deletion did not finish. Check your connection and try again.';
+    }
+  }, []);
+
   const signIn = useCallback(async () => {
     try {
       await (await import('@/lib/firebase/account')).signIn();
@@ -153,7 +189,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => { await (await import('@/lib/firebase/account')).signOutAccount(); }, []);
 
-  const value = useMemo(() => ({ progress, account, save, ready, finish, signIn, signOut, retrySave: () => void push() }), [progress, account, save, ready, finish, signIn, signOut, push]);
+  const value = useMemo(() => ({ progress, account, save, ready, finish, practise, resetGuest, deleteAccount, signIn, signOut, retrySave: () => void push() }), [progress, account, save, ready, finish, practise, resetGuest, deleteAccount, signIn, signOut, push]);
   return (
     <Context.Provider value={value}>
       {children}

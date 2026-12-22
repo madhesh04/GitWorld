@@ -2,15 +2,13 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { BADGES, Sprite, titleCase } from '@/components/art/Sprite';
-import { CommitGraph } from '@/components/git/CommitGraph';
-import { FileEditor } from '@/components/git/FileEditor';
-import { FileLanes } from '@/components/git/FileLanes';
-import { Terminal } from '@/components/git/Terminal';
+import { PullPanel } from '@/components/git/PullPanel';
 import { useSim } from '@/components/git/useSim';
 import { CHALLENGES, goalsMet } from '@/lib/game/challenges';
 import { ZONES, challengeItem, zoneById } from '@/lib/game/curriculum';
 import { levelFor } from '@/lib/game/levels';
 import { challengeScore, isUnlocked, totalXp, type Attempt } from '@/lib/game/progress';
+import { Bench, Goals } from './Bench';
 import { useGame } from './GameProvider';
 import { Locked } from './Locked';
 import { Rich } from './Rich';
@@ -22,7 +20,7 @@ export function ChallengeView({ id, practice }: { id: string; practice: boolean 
   if (!practice && !isUnlocked(progress, id, id === 'master' ? undefined : 'challenge')) {
     const zone = zoneById(id);
     const near = zone && isUnlocked(progress, id);
-    return <Locked title="Not yet" body={near ? `Finish the lessons in ${zone.name} to open this challenge.` : zone ? 'You have not reached this land.' : 'Clear all six lands to face the master trial.'} href={near ? `/zone/${id}` : '/world'} action={near ? `Back to ${zone.name}` : 'Back to the map'} />;
+    return <Locked title="Not yet" body={near ? `Finish the lessons in ${zone.name} to open this challenge.` : zone ? 'You have not reached this land.' : 'Clear every land to face the master trial.'} href={near ? `/zone/${id}` : '/world'} action={near ? `Back to ${zone.name}` : 'Back to the map'} />;
   }
   return <Arena key={round} id={id} practice={practice} again={() => setRound(round + 1)} />;
 }
@@ -61,16 +59,10 @@ function Arena({ id, practice, again }: { id: string; practice: boolean; again: 
         </div>
         <div>
           <h2 className="sr">Goals</h2>
-          <ul className="goals">
-            {c.goals.map((g, i) => <li key={g.label} className={met[i] ? 'met' : ''}><span className="goal-box">{met[i] && <Sprite name="check" size={16} />}</span><span>{g.label}<span className="sr">{met[i] ? ', done' : ', not done'}</span></span></li>)}
-          </ul>
+          <Goals labels={c.goals.map(g => g.label)} met={met} />
         </div>
       </div>
-      <div className="field">
-        <Terminal sim={sim} autoFocus />
-        <div className="field-map"><CommitGraph world={sim.world} /><FileLanes world={sim.world} onOpen={sim.edit} /></div>
-      </div>
-      {sim.editing && <FileEditor key={sim.editing} world={sim.world} path={sim.editing} onSave={t => sim.save(sim.editing!, t)} onClose={() => sim.edit(null)} />}
+      <Bench sim={sim} autoFocus>{c.review && <PullPanel sim={sim} review={c.review} />}</Bench>
       {result && !result.closed && <Win id={id} practice={practice} {...result} again={again} onClose={() => setResult({ ...result, closed: true })} />}
     </main>
   );
