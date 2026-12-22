@@ -98,8 +98,9 @@ export class Pair {
     const commits = g('git log --exclude=refs/stash --all HEAD --format="%H|%P|%s|%T" 2>/dev/null || true').split('\n').filter(l => l.includes('|')).map(l => l.split('|'));
     const subj = Object.fromEntries(commits.map(c => [c[0], c[2]]));
     return {
+      // Since 2.48, fetch also records the server's default branch as origin/HEAD. It is a pointer, not a branch.
       files, refs, stashes: g('git stash list').split('\n').filter(Boolean).length,
-      tracking: Object.fromEntries(g('git for-each-ref --format="%(refname:short)|%(contents:subject)" refs/remotes').split('\n').filter(l => l && !/HEAD/.test(l)).map(l => l.split('|'))),
+      tracking: Object.fromEntries(g('git for-each-ref --format="%(refname)|%(contents:subject)" refs/remotes').split('\n').filter(l => l && !l.startsWith('refs/remotes/origin/HEAD|')).map(l => l.replace('refs/remotes/', '').split('|'))),
       head: g('git symbolic-ref -q --short HEAD || echo detached'),
       commits: commits.map(([, p, s]) => `${s} <- ${p.split(' ').filter(Boolean).map(x => subj[x]).join(' + ')}`).sort(),
       staged: g('git diff --cached --name-status --no-renames --diff-filter=AMD').split('\n').filter(Boolean).map(l => l.replace('\t', ' ')).sort(),
