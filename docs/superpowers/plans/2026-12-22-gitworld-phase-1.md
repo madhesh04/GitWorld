@@ -24,7 +24,7 @@
 - Earlier players: completed items are scored, and any XP above that is kept as `bonusXp`.
 
 ## Visual direction
-JRPG dialogue windows on deep twilight indigo instead of near-black. Branch colours carry meaning everywhere: `main` lantern gold, first branch sea-green, second coral, third periwinkle. Pixelify Sans for headings, Atkinson Hyperlegible for reading, JetBrains Mono for the terminal. Sentence case. The bold elements are the map and the graph; everything else stays quiet.
+"Old Forest", chosen by Madhesh from four options after a first version in indigo: cream-framed dialogue windows on deep green. Branch colours carry meaning everywhere: `main` lantern gold, first branch coral, then leaf green and lilac. Jersey 15 for headings, Atkinson Hyperlegible for reading, JetBrains Mono for the terminal. Sentence case. The bold elements are the map and the graph; everything else stays quiet.
 
 ## Review focus
 1. Quoted messages with spaces, unbalanced quotes, `&&` chains: parsed, or a clear error.

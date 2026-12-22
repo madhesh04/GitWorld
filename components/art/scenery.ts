@@ -190,7 +190,7 @@ export function drawMap(c: Ctx, g: MapGeometry, lit: number) {
       if (k <= ((x + y * 2) % 4) / 4) continue;
       const i = (y * w + x) * 4;
       const grey = d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11;
-      d.data[i] = 22 + grey * 0.22; d.data[i + 1] = 24 + grey * 0.23; d.data[i + 2] = 56 + grey * 0.34;
+      d.data[i] = 10 + grey * 0.2; d.data[i + 1] = 26 + grey * 0.3; d.data[i + 2] = 19 + grey * 0.22;
     }
     c.putImageData(d, 0, 0);
   }

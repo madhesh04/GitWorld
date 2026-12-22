@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   verification: { google: 'QCSVHjNjERMhCDSQWT7xplfJUJQo5Qa0nEN2nNkQ-6M' },
 };
 
-export const viewport: Viewport = { themeColor: '#14142b' };
+export const viewport: Viewport = { themeColor: '#0d1913' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

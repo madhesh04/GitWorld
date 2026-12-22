@@ -1,8 +1,8 @@
 import { memo } from 'react';
 
 const INK: Record<string, string> = {
-  k: '#14142b', w: '#fdf6e3', y: '#f2b33d', o: '#e8743b', r: '#d94a4a', g: '#57c785', d: '#2e7d5b',
-  b: '#5aa9e6', p: '#9db0ff', v: '#7b5cd6', s: '#a9afc9', e: '#5f658a', n: '#8a5a3b', t: '#f0c9a0', c: '#4fd1a5',
+  k: '#0d1913', w: '#fdf6e3', y: '#f2b33d', o: '#e8743b', r: '#d94a4a', g: '#57c785', d: '#2e7d5b',
+  b: '#5aa9e6', p: '#d9c58a', v: '#7b5cd6', s: '#b7c2b6', e: '#61756a', n: '#8a5a3b', t: '#f0c9a0', c: '#4fd1a5',
 };
 
 const ART = {

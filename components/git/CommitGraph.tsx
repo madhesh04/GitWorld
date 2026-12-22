@@ -6,7 +6,7 @@ import { currentRepo, headBranch, headId, history, short, subject, type Repo, ty
 import { layout } from '@/lib/git/layout';
 
 const DX = 72, DY = 66, R = 13, PAD = 44;
-const LANES = ['var(--gold)', 'var(--sea)', 'var(--coral)', 'var(--peri)', '#e39be0'];
+const LANES = ['var(--gold)', 'var(--coral)', '#a5dc8f', '#e2b3f0', '#8fd8d0'];
 const spring = { type: 'spring' as const, stiffness: 170, damping: 22 };
 
 export function describe(repo: Repo): string {
