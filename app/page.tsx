@@ -1,5 +1,5 @@
-import { redirect } from 'next/navigation'
+import { Landing } from '@/components/game/Landing';
 
 export default function Home() {
-  redirect('/login')
+  return <Landing />;
 }
