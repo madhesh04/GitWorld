@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Deploy with: firebase deploy --only firestore:rules
+// Deploy with: npx firebase-tools deploy --only firestore:rules --project YOUR_PROJECT_ID
 // These rules keep players out of each other's saves and keep fields sane.
 // They cannot stop a player from inflating their own XP: that needs a server.
 service cloud.firestore {

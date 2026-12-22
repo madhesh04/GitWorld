@@ -31,7 +31,17 @@ That is enough for guest mode. To turn on GitHub sign-in:
 
 1. Create a Firebase project with Authentication (GitHub provider) and Firestore.
 2. Copy `.env.example` to `.env.local` and fill in the values.
-3. Deploy the security rules: `firebase deploy --only firestore:rules`.
+3. Publish the security rules, using the project ID from your Firebase project settings. This replaces the rules the project has now, so copy those first if you may want them back.
+
+```bash
+npx firebase-tools login
+```
+
+```bash
+npx firebase-tools deploy --only firestore:rules --project YOUR_PROJECT_ID
+```
+
+You can also paste `firestore.rules` into the Firebase console under Firestore Database, Rules.
 
 The rules stop players from reading or changing each other's saves. They cannot stop players from inflating their own XP, which is why there is no leaderboard.
 
