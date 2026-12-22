@@ -65,6 +65,12 @@ describe('saves', () => {
     expect(totalXp(complete(old, 'what-is-git'))).toBe(1025);
     expect(totalXp(parseProgress({ xp: 0, completedLessons: ['install-git', 'what-is-git'] }))).toBe(225);
   });
+  it('keeps a cloud streak going when today started as a guest', () => {
+    const cloud = { ...EMPTY, streakDays: 5, streakDate: '2026-12-31' }, guest = { ...EMPTY, streakDays: 1, streakDate: '2027-01-01' };
+    expect(mergeProgress(cloud, guest).streakDays).toBe(6);
+    expect(mergeProgress(guest, cloud).streakDays).toBe(6);
+    expect(mergeProgress({ ...cloud, streakDate: '2026-12-29' }, guest).streakDays).toBe(1);
+  });
   it('survives a round trip', () => { const p = visit(all({ hints: 0, mistakes: 1 })); expect(parseProgress(JSON.parse(JSON.stringify(serialize(p))))).toEqual(p); });
   it('reads damaged data as valid progress', () => {
     for (const bad of [null, 'x', 5, [], { scores: 'no' }, { scores: { 'install-git': 'NaN', ghost: 9e9, constructor: 5 } }, { xp: NaN, completedLessons: { a: 1 }, streakLastDate: 'never' }]) {

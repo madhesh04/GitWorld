@@ -79,24 +79,26 @@ export function complete(p: Progress, item: string, attempt: Attempt = { hints: 
   return withBadges(next, !lesson && attempt.hints === 0 ? [CHALLENGES[id].badge] : []);
 }
 
+const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dayBefore = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return day(new Date(y, m - 1, d - 1)); };
+
 /** Combines two saves without losing anything from either. */
 export function mergeProgress(a: Progress, b: Progress): Progress {
   const scores = { ...a.scores };
   for (const [k, v] of Object.entries(b.scores)) scores[k] = Math.max(v, scores[k] ?? 0);
-  const newer = a.streakDate === b.streakDate ? (a.streakDays >= b.streakDays ? a : b) : a.streakDate > b.streakDate ? a : b;
+  const [older, newer] = [a, b].sort((x, y) => x.streakDate.localeCompare(y.streakDate) || x.streakDays - y.streakDays);
+  // A save that stopped yesterday continues into one that started today.
+  const streakDays = older.streakDate && dayBefore(newer.streakDate) === older.streakDate ? Math.max(newer.streakDays, older.streakDays + 1) : newer.streakDays;
   return withBadges({
     scores, badges: [...new Set([...a.badges, ...b.badges])],
-    bonusXp: Math.max(a.bonusXp, b.bonusXp), streakDays: newer.streakDays, streakDate: newer.streakDate,
+    bonusXp: Math.max(a.bonusXp, b.bonusXp), streakDays, streakDate: newer.streakDate,
   });
 }
-
-const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function visit(p: Progress, now = new Date()): Progress {
   const today = day(now);
   if (p.streakDate === today) return p;
-  const yesterday = day(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
-  return withBadges({ ...p, streakDays: p.streakDate === yesterday ? p.streakDays + 1 : 1, streakDate: today });
+  return withBadges({ ...p, streakDays: p.streakDate === dayBefore(today) ? p.streakDays + 1 : 1, streakDate: today });
 }
 
 const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : []);

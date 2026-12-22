@@ -1,26 +1,8 @@
-import { MetadataRoute } from 'next'
+import type { MetadataRoute } from 'next';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = 'https://gitnexa.vercel.app'
-  
   return [
-    {
-      url: baseUrl,
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 1,
-    },
-    {
-      url: `${baseUrl}/world`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/profile`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 0.5,
-    },
-  ]
+    { url: 'https://gitnexa.vercel.app', changeFrequency: 'monthly', priority: 1 },
+    { url: 'https://gitnexa.vercel.app/world', changeFrequency: 'monthly', priority: 0.8 },
+  ];
 }

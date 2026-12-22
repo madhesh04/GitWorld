@@ -1,6 +1,6 @@
 # GitWorld: real Git, live graph
 
-Status: awaiting approval · 2026-12-22
+Status: approved; Phase 1 built · 2026-12-22
 
 ## Intent
 

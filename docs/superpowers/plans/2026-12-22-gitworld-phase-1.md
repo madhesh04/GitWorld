@@ -37,35 +37,35 @@ JRPG dialogue windows on deep twilight indigo instead of near-black. Branch colo
 
 ### Task 1: Dependencies and test tooling
 Files: `package.json`, `vitest.config.mts`, `playwright.config.ts`, `.github/workflows/ci.yml`
-- [ ] Upgrade Next.js to 16.5.3, run `npm audit fix`, build passes
-- [ ] Add Vitest and `@playwright/test`; scripts `test`, `test:e2e`, `typecheck`
+- [x] Upgrade Next.js to 16.5.3, run `npm audit fix`, build passes
+- [x] Add Vitest and `@playwright/test`; scripts `test`, `test:e2e`, `typecheck`
 
 ### Task 2: Simulator
 Files: `lib/git/{types,parse,diff,repo,commands,index}.ts`; tests `tests/git/*.test.ts`
 Produces: `exec(world: World, line: string): Result` with `Result {world, out: Line[], ok: boolean, clear?: boolean, edit?: string}`; `createWorld(spec)`; `currentRepo(world)`; `isAncestor(repo, a, b)`; `reachable(repo, id)`
-- [ ] Unit tests for parsing, three-way merge, each command's refusal cases
-- [ ] `tests/git/real-git.test.ts`: identical scripts through simulator and real `git` compare history shape, branches, file contents and status text; includes random histories
+- [x] Unit tests for parsing, three-way merge, each command's refusal cases
+- [x] `tests/git/real-git.test.ts`: identical scripts through simulator and real `git` compare history shape, branches, file contents and status text; includes random histories
 
 ### Task 3: Challenges and progression
 Files: `lib/game/{challenges,levels,progress,curriculum}.ts`; tests `tests/game/*.test.ts`
 Produces: `CHALLENGES: Record<string, Challenge>`; `goalsMet(ch, world)`; `Progress`; `complete()`, `mergeProgress()`, `migrate()`, `parseProgress()`, `totalXp()`, `isUnlocked()`
-- [ ] Two valid routes pass per challenge; the known false wins fail
-- [ ] XP is paid once; level 10 reachable at minimum scores; merge is order-independent
+- [x] Two valid routes pass per challenge; the known false wins fail
+- [x] XP is paid once; level 10 reachable at minimum scores; merge is order-independent
 
 ### Task 4: Graph, terminal, challenge screen
 Files: `lib/git/layout.ts`, `components/git/{CommitGraph,Terminal,FileLanes,FileEditor,useSim}.tsx`, challenge page
-- [ ] Layout tests: no two commits overlap; `main` is always lane 0
-- [ ] Conflict editor resolves a merge by hand
+- [x] Layout tests: no two commits overlap; `main` is always lane 0
+- [x] Conflict editor resolves a merge by hand
 
 ### Task 5: Saves, guest play, sign-in
 Files: `components/gamification/GameStateProvider.tsx`, `lib/firebase/*`, `firestore.rules`, remove `proxy.ts`, `.env.example`
-- [ ] Guest progress survives reload; sign-in merges; save failures are visible to the player
+- [x] Guest progress survives reload; sign-in merges; save failures are visible to the player
 
 ### Task 6: Landing, map, zone, lesson, profile, art
 Files: `app/**`, `components/art/{sprites,scenery}`, `lib/content/lessons.ts`, `app/globals.css`
-- [ ] Each screen reviewed by screenshot at 1280 and 360
-- [ ] Init Valley and Merge Battlegrounds lessons rewritten with playable graphs
+- [x] Each screen reviewed by screenshot at 1280 and 360
+- [x] Init Valley and Merge Battlegrounds lessons rewritten with playable graphs
 
 ### Task 7: End-to-end check and docs
-- [ ] Playwright: landing demo → Init Valley → reload with progress kept; no overflow at 360px on every screen
-- [ ] README corrected; unused files removed
+- [x] Playwright: landing demo → Init Valley → reload with progress kept; no overflow at 360px on every screen
+- [x] README corrected; unused files removed
