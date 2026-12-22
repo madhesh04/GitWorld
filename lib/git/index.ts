@@ -2,9 +2,10 @@ import { exec } from './commands';
 import { currentFiles, writeFiles } from './repo';
 import type { Files, World } from './types';
 
-export { exec, HELP } from './commands';
+export { applyPlan, exec, HELP } from './commands';
 export { hasMarkers } from './diff';
 export { subject } from './output';
+export { canMerge, mergePull, openPull, serverCommit, serverFiles, serverHistory } from './remote';
 export * from './repo';
 export type * from './types';
 

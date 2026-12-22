@@ -71,6 +71,7 @@ export function refsAt(repo: Repo, id: string): string[] {
   for (const [b, at] of Object.entries(repo.branches)) if (at === id) {
     if (b === here) refs.unshift(`HEAD -> ${b}`); else refs.push(b);
   }
+  for (const [t, at] of Object.entries(repo.tags)) if (at === id) refs.push(`tag: ${t}`);
   for (const [b, at] of Object.entries(repo.origin?.branches ?? {})) if (at === id) refs.push(`origin/${b}`);
   return refs;
 }
@@ -116,11 +117,14 @@ const KIND = { M: 'modified:   ', A: 'new file:   ', D: 'deleted:    ' };
 /** How each conflicted path is described, worked out from both sides. */
 function conflictLabel(repo: Repo, path: string): string {
   const op = repo.op!;
+  if (op.kind === 'stash') return op.entry.work[path] === undefined ? 'deleted by them: ' : repo.index[path] === undefined ? 'deleted by us:   ' : op.entry.base[path] === undefined ? 'both added:      ' : 'both modified:   ';
   const at = headId(repo)!;
-  const theirsId = op.kind === 'merge' ? op.theirs : op.current;
-  const theirs = repo.commits[theirsId].files;
-  const baseId = op.kind === 'merge' ? mergeBase(repo, at, theirsId) : repo.commits[theirsId].parents[0];
-  const base = baseId ? repo.commits[baseId].files : {};
+  const picked = op.kind === 'merge' ? null : repo.commits[op.current];
+  const before = picked?.parents[0] ? repo.commits[picked.parents[0]].files : {};
+  // Undoing a commit moves from the commit back to its parent.
+  const theirs = op.kind === 'merge' ? repo.commits[op.theirs].files : op.kind === 'revert' ? before : picked!.files;
+  const common = op.kind === 'merge' ? mergeBase(repo, at, op.theirs) : null;
+  const base = op.kind === 'merge' ? (common ? repo.commits[common].files : {}) : op.kind === 'revert' ? picked!.files : before;
   if (headFiles(repo)[path] === undefined) return 'deleted by us:   ';
   if (theirs[path] === undefined) return 'deleted by them: ';
   return base[path] === undefined ? 'both added:      ' : 'both modified:   ';
@@ -163,7 +167,7 @@ export function statusOutput(repo: Repo, shortForm = false): Line[] {
     if (!ahead && !behind) out.push(line(`Your branch is up to date with 'origin/${branch}'.`));
     else if (!behind) out.push(line(`Your branch is ahead of 'origin/${branch}' by ${plural(ahead, 'commit')}.`), line('  (use "git push" to publish your local commits)', 'dim'));
     else if (!ahead) out.push(line(`Your branch is behind 'origin/${branch}' by ${plural(behind, 'commit')}, and can be fast-forwarded.`), line('  (use "git pull" to update your local branch)', 'dim'));
-    else out.push(line(`Your branch and 'origin/${branch}' have diverged,`), line(`and have ${ahead} and ${behind} different commits each, respectively.`));
+    else out.push(line(`Your branch and 'origin/${branch}' have diverged,`), line(`and have ${ahead} and ${behind} different commits each, respectively.`), line('  (use "git pull" if you want to integrate the remote branch with yours)', 'dim'));
     out.push(line(''));
   }
   if (repo.op?.kind === 'merge') {
@@ -171,17 +175,23 @@ export function statusOutput(repo: Repo, shortForm = false): Line[] {
     else out.push(line('All conflicts fixed but you are still merging.'), line('  (use "git commit" to conclude merge)', 'dim'));
     out.push(line(''));
   }
+  if (repo.op?.kind === 'cherry-pick' || repo.op?.kind === 'revert') {
+    const k = repo.op.kind;
+    out.push(line(`You are currently ${k === 'revert' ? 'reverting' : 'cherry-picking'} commit ${short(repo.op.current)}.`, 'warn'),
+      line(conflicts.length ? `  (fix conflicts and run "git ${k} --continue")` : `  (all conflicts fixed: run "git ${k} --continue")`, 'dim'),
+      line(`  (use "git ${k} --skip" to skip this patch)`, 'dim'), line(`  (use "git ${k} --abort" to cancel the ${k} operation)`, 'dim'), line(''));
+  }
   if (!at) out.push(line(''), line('No commits yet'), line(''));
 
   if (staged.length) {
     out.push(line('Changes to be committed:'));
-    if (repo.op?.kind !== 'merge') out.push(line(at ? '  (use "git restore --staged <file>..." to unstage)' : '  (use "git rm --cached <file>..." to unstage)', 'dim'));
+    if (!repo.op || repo.op.kind === 'rebase' || repo.op.kind === 'stash') out.push(line(at ? '  (use "git restore --staged <file>..." to unstage)' : '  (use "git rm --cached <file>..." to unstage)', 'dim'));
     out.push(...staged.map(p => line(PAD + KIND[kind(head, repo.index, p)] + p, 'good')), line(''));
   }
   if (conflicts.length) {
     const labels = conflicts.map(p => conflictLabel(repo, p));
     const removal = labels.some(l => l.startsWith('deleted'));
-    out.push(line('Unmerged paths:'),
+    out.push(line('Unmerged paths:'), ...(repo.op!.kind !== 'stash' ? [] : [line('  (use "git restore --staged <file>..." to unstage)', 'dim')]),
       line(removal ? '  (use "git add/rm <file>..." as appropriate to mark resolution)' : '  (use "git add <file>..." to mark resolution)', 'dim'),
       ...conflicts.map((p, i) => line(PAD + labels[i] + p, 'bad')), line(''));
   }

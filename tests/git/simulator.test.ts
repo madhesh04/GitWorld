@@ -29,12 +29,12 @@ describe('friendly failures', () => {
     expect(text(w, 'git comit')).toContain('did you mean "git commit"?');
     expect(text(w, 'commit -m "x"')).toContain('try "git commit');
   });
-  it('is honest about real commands it lacks', () => { expect(text(w, 'git stash')).toContain("doesn't support it yet"); });
+  it('is honest about real commands it lacks', () => { expect(text(w, 'git bisect')).toContain("doesn't support it yet"); });
   it('survives names that exist on every object', () => {
     for (const l of ['git constructor', 'constructor', 'git switch constructor', 'git branch __proto__', 'git merge toString', 'git add toString']) expect(exec(w, l).ok, l).toBe(false);
   });
   it('never throws on odd input', () => {
-    const cmds = ['git', 'add', 'commit', 'merge', 'rebase', 'switch', 'reset', 'log', 'diff', 'push', 'branch', 'checkout', '-m', '-c', '--', '-', '.', '..', 'HEAD', 'HEAD~9', '^', '~', '""', '>', 'main', '--hard', '--continue', '--abort', '-d', 'clone', 'show', 'a/b.git', 'cd', 'rm', 'cat', '--amend'];
+    const cmds = ['git', 'stash', 'pop', 'cherry-pick', 'revert', 'reflog', 'tag', 'pull', 'fetch', '-i', 'HEAD@{1}', '--rebase', '--no-rebase', '--skip', 'add', 'commit', 'merge', 'rebase', 'switch', 'reset', 'log', 'diff', 'push', 'branch', 'checkout', '-m', '-c', '--', '-', '.', '..', 'HEAD', 'HEAD~9', '^', '~', '""', '>', 'main', '--hard', '--continue', '--abort', '-d', 'clone', 'show', 'a/b.git', 'cd', 'rm', 'cat', '--amend'];
     let s = 7;
     const r = () => (s = (s * 48271) % 2147483647) / 2147483647;
     let x = createWorld({ a: '1\n', b: '2\n' }, ['git init', 'git add .', 'git commit -m one', 'git switch -c two', 'echo z > a', 'git commit -am z']);

@@ -1,64 +1,18 @@
 import { hasMarkers, mergeTrees } from './diff';
 import { commitLines, diffOutput, line, logOutput, stat, statusOutput, subject } from './output';
 import { parseLine, straightenQuotes, type Command } from './parse';
+import { cherryPick, reflog, revert, stash, tag } from './extra';
+import { fetch, newRemote, pull, push, remote } from './remote';
 import {
   addCommit, changedPaths, currentFiles, currentRepo, emptyRepo, hasTrackedChanges, headBranch, headFiles, headId,
   history, isAncestor, isConflicted, log, mergeBase, moveHead, reachable, resolve, setRepo, short, untracked,
   writeFile, writeFiles,
 } from './repo';
-import type { Files, Line, RebaseOp, Repo, Result, World } from './types';
-
-/** Internal step result: a new repo, or a refusal that changes nothing. */
-interface Step { repo: Repo; out: Line[]; ok: boolean }
-const done = (repo: Repo, ...out: Line[]): Step => ({ repo, out, ok: true });
-const fail = (repo: Repo, ...out: (string | Line)[]): Step => ({
-  repo, ok: false, out: out.map(o => (typeof o === 'string' ? line(o, 'bad') : o)),
-});
-const hint = (t: string) => line(`hint: ${t}`, 'hint');
-
-const flagsOf = (args: string[]) => args.filter(a => a.startsWith('-') && a !== '-' && a !== '--');
-const wordsOf = (args: string[]) => args.filter(a => !a.startsWith('-') || a === '-');
-
-function unknownFlag(repo: Repo, cmd: string, args: string[], allowed: string[]): Step | null {
-  const bad = flagsOf(args).find(f => !allowed.includes(f));
-  return bad ? fail(repo, `git ${cmd}: the option '${bad}' isn't supported in this terminal`) : null;
-}
-
-const validBranch = (n: string) => /^[A-Za-z0-9_][\w./-]*$/.test(n) && !/\.\.|\/\/|\/$|\.lock$|\.$/.test(n) && n !== 'HEAD';
-
-// ─── Moving between commits ──────────────────────────────────────
-
-/** Paths whose uncommitted changes a move to `target` would destroy. */
-function blockers(repo: Repo, target: Files) {
-  const head = headFiles(repo);
-  const local: string[] = [], fresh: string[] = [];
-  for (const p of changedPaths(head, target)) {
-    if (repo.index[p] === target[p] && repo.work[p] === target[p]) continue;
-    if (repo.index[p] === undefined && head[p] === undefined) {
-      if (repo.work[p] !== undefined) fresh.push(p);
-    } else if (repo.index[p] !== head[p] || repo.work[p] !== repo.index[p]) local.push(p);
-  }
-  return { local, fresh };
-}
-
-function refuse(repo: Repo, b: { local: string[]; fresh: string[] }, verb: 'checkout' | 'merge'): Step | null {
-  const next = verb === 'checkout' ? 'switch branches' : 'merge';
-  const pad = '        ';
-  if (b.local.length) return fail(repo, `error: Your local changes to the following files would be overwritten by ${verb}:`,
-    ...b.local.map(p => line(pad + p, 'bad')), `Please commit your changes or stash them before you ${next}.`, 'Aborting');
-  if (b.fresh.length) return fail(repo, `error: The following untracked working tree files would be overwritten by ${verb}:`,
-    ...b.fresh.map(p => line(pad + p, 'bad')), `Please move or remove them before you ${next}.`, 'Aborting');
-  return null;
-}
-
-/** Applies the difference between HEAD and `target`, carrying unrelated local changes along. */
-function carry(repo: Repo, target: Files): Repo {
-  const index = { ...repo.index }, work = { ...repo.work };
-  for (const p of changedPaths(headFiles(repo), target)) {
-    if (target[p] === undefined) { delete index[p]; delete work[p]; } else index[p] = work[p] = target[p];
-  }
-  return { ...repo, index, work };
-}
+import {
+  blockers, carry, conflictLine, discard, done, fail, flagsOf, hint, match, messageFrom, refuse, unknownFlag, validBranch, withConflicts, wordsOf,
+  type Cmd, type Step,
+} from './step';
+import type { Files, Line, Pick, Plan, RebaseOp, Repo, Result, World } from './types';
 
 function switchTo(repo: Repo, head: Repo['head']): Step {
   const id = head.type === 'branch' ? repo.branches[head.name] : head.id;
@@ -66,13 +20,17 @@ function switchTo(repo: Repo, head: Repo['head']): Step {
   const stop = refuse(repo, blockers(repo, target), 'checkout');
   if (stop) return stop;
   const moved: Repo = { ...carry(repo, target), head, previous: headBranch(repo) ?? repo.previous };
-  return done({ ...moved, reflog: log(moved, 'checkout', id) });
+  const name = (h: Repo['head']) => (h.type === 'branch' ? h.name : h.id);
+  return done({ ...moved, reflog: log(moved, 'checkout', id, `moving from ${name(repo.head)} to ${name(head)}`) });
 }
 
-const busy = (repo: Repo, cmd: string) => repo.op
-  ? fail(repo, repo.op.kind === 'merge' ? `fatal: cannot ${cmd} while merging` : `fatal: cannot ${cmd} while rebasing`,
-    hint(repo.op.kind === 'merge' ? 'finish with "git commit", or back out with "git merge --abort"' : 'finish with "git rebase --continue", or back out with "git rebase --abort"'))
-  : null;
+const busy = (repo: Repo, cmd: string) => {
+  if (!repo.op) return null;
+  if (repo.op.kind === 'stash') return fail(repo, ...repo.op.conflicts.map(p => `${p}: needs merge`), 'error: you need to resolve your current index first');
+  const k = repo.op.kind;
+  const doing = { merge: 'merging', rebase: 'rebasing', 'cherry-pick': 'cherry-picking', revert: 'reverting' }[k];
+  return fail(repo, `fatal: cannot ${cmd} while ${doing}`, hint(`finish with "git ${k === 'merge' ? 'commit' : `${k} --continue`}", or back out with "git ${k} --abort"`));
+};
 
 function checkoutBranch(repo: Repo, name: string, cmd: 'switch' | 'checkout'): Step {
   const target = name === '-' ? repo.previous : name;
@@ -111,15 +69,6 @@ function createAndSwitch(repo: Repo, name: string | undefined, start: string | u
 
 // ─── Commands ────────────────────────────────────────────────────
 
-type Cmd = (repo: Repo, args: string[]) => Step;
-
-/** Expands `.` and folder names against known paths. */
-function match(paths: string[], spec: string): string[] {
-  const s = spec.replace(/^\.\//, '').replace(/\/$/, '');
-  if (s === '.' || s === '*' || s === '') return paths;
-  return paths.filter(p => p === s || p.startsWith(s + '/'));
-}
-
 const add: Cmd = (repo, args) => {
   const bad = unknownFlag(repo, 'add', args, ['-A', '--all', '-u']);
   if (bad) return bad;
@@ -136,24 +85,12 @@ const add: Cmd = (repo, args) => {
   if (args.includes('-u')) for (const p of untracked(repo)) picked.delete(p);
   const index = { ...repo.index };
   for (const p of picked) if (repo.work[p] === undefined) delete index[p]; else index[p] = repo.work[p];
-  const op = repo.op ? { ...repo.op, conflicts: repo.op.conflicts.filter(c => !picked.has(c)) } : null;
+  const left = repo.op?.conflicts.filter(c => !picked.has(c)) ?? [];
+  // A stash conflict is over once its files are staged; other operations still need a commit.
+  const op = repo.op && (left.length || repo.op.kind !== 'stash') ? { ...repo.op, conflicts: left } : null;
   const marked = [...picked].filter(p => isConflicted(repo, p) && hasMarkers(repo.work[p] ?? ''));
   return done({ ...repo, index, op }, ...marked.map(p => line(`warning: ${p} still contains conflict markers`, 'warn')));
 };
-
-function messageFrom(args: string[]): { messages: string[]; rest: string[]; missing: boolean } {
-  const messages: string[] = [], rest: string[] = [];
-  let missing = false;
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === '-m' || a === '--message' || a === '-am') {
-      if (a === '-am') rest.push('-a');
-      if (args[i + 1] === undefined) missing = true; else messages.push(args[++i]);
-    } else if (a.startsWith('--message=')) messages.push(a.slice(10));
-    else rest.push(a);
-  }
-  return { messages, rest, missing };
-}
 
 const commit: Cmd = (repo, args) => {
   const { messages, rest, missing } = messageFrom(args);
@@ -183,16 +120,17 @@ const commit: Cmd = (repo, args) => {
     const a = addCommit(r, { parents: old.parents, message: message || old.message, files: r.index, from: at }, 'amend');
     return done(a.repo, ...commitLines(a.repo, a.commit));
   }
-  if (!message && r.op?.kind === 'merge') message = mergeMessage(r, r.op.label);
-  if (!message && r.op?.kind === 'rebase' && r.op.current) message = r.commits[r.op.current].message;
+  if (!message && r.op?.kind === 'merge') message = r.op.message ?? mergeMessage(r, r.op.label);
+  if (!message && r.op?.kind === 'rebase' && r.op.current) message = r.op.message ?? r.commits[r.op.current].message;
+  if (!message && (r.op?.kind === 'cherry-pick' || r.op?.kind === 'revert')) message = r.op.message;
   if (!message) return fail(repo, 'error: this terminal has no commit message editor', hint('add a message: git commit -m "describe the change"'));
   if (r.op?.kind !== 'merge' && !changedPaths(headFiles(r), r.index).length && !rest.includes('--allow-empty'))
     return { ...fail(repo), out: statusOutput(repo) };
 
   const op = r.op;
   const parents = [...(at ? [at] : []), ...(op?.kind === 'merge' ? [op.theirs] : [])];
-  const from = op?.kind === 'rebase' && op.current ? op.current : undefined;
-  const a = addCommit(r, { parents, message, files: r.index, from }, op?.kind === 'merge' ? 'merge' : 'commit');
+  const from = (op?.kind === 'rebase' || op?.kind === 'cherry-pick') && op.current ? op.current : undefined;
+  const a = addCommit(r, { parents, message, files: r.index, from }, op?.kind === 'merge' || op?.kind === 'cherry-pick' || op?.kind === 'revert' ? op.kind : 'commit');
   const next: Repo = { ...a.repo, op: op?.kind === 'rebase' ? { ...op, current: '' } : null };
   return done(next, ...commitLines(next, a.commit));
 };
@@ -202,12 +140,6 @@ const mergeMessage = (repo: Repo, label: string) => {
   const what = label.startsWith('origin/') ? `remote-tracking branch '${label}'` : Object.hasOwn(repo.branches, label) ? `branch '${label}'` : `commit '${label}'`;
   return `Merge ${what}${into && into !== 'main' ? ` into ${into}` : ''}`;
 };
-
-const conflictLine = (c: { path: string; kind: string }, ours: string, theirs: string) =>
-  c.kind === 'both-modified' ? line(`CONFLICT (content): Merge conflict in ${c.path}`, 'bad')
-    : c.kind === 'both-added' ? line(`CONFLICT (add/add): Merge conflict in ${c.path}`, 'bad')
-      : c.kind === 'deleted-by-us' ? line(`CONFLICT (modify/delete): ${c.path} deleted in ${ours} and modified in ${theirs}.`, 'bad')
-        : line(`CONFLICT (modify/delete): ${c.path} deleted in ${theirs} and modified in ${ours}.`, 'bad');
 
 const merge: Cmd = (repo, args) => {
   if (args.includes('--abort')) {
@@ -234,7 +166,7 @@ const merge: Cmd = (repo, args) => {
     if (stop) return stop;
     const before = headFiles(repo);
     const moved = moveHead(carry(repo, target), theirs);
-    return done({ ...moved, reflog: log(moved, 'merge', theirs) }, line(`Updating ${short(ours)}..${short(theirs)}`), line('Fast-forward', 'good'), ...stat(before, target));
+    return done({ ...moved, reflog: log(moved, 'merge', theirs, `${name}: Fast-forward`) }, line(`Updating ${short(ours)}..${short(theirs)}`), line('Fast-forward', 'good'), ...stat(before, target));
   }
   if (rest.includes('--ff-only')) return fail(repo, 'fatal: Not possible to fast-forward, aborting.');
 
@@ -255,7 +187,7 @@ const merge: Cmd = (repo, args) => {
     for (const c of m.conflicts) if (oursFiles[c.path] === undefined) delete index[c.path]; else index[c.path] = oursFiles[c.path];
     return {
       ok: true,
-      repo: { ...merged, index, op: { kind: 'merge', theirs, label: name, conflicts: m.conflicts.map(c => c.path) } },
+      repo: { ...merged, index, op: { kind: 'merge', theirs, label: name, message: messages.join('\n\n') || undefined, conflicts: m.conflicts.map(c => c.path) } },
       out: [...auto, ...m.conflicts.map(c => conflictLine(c, 'HEAD', name)), line('Automatic merge failed; fix conflicts and then commit the result.', 'warn')],
     };
   }
@@ -263,52 +195,71 @@ const merge: Cmd = (repo, args) => {
   return done(a.repo, ...auto, line("Merge made by the 'ort' strategy.", 'good'), ...stat(oursFiles, m.files));
 };
 
-/** Resets files to HEAD, keeping untracked ones. */
-function discard(repo: Repo): Repo {
-  const files = headFiles(repo);
-  const work = { ...repo.work };
-  for (const p of Object.keys(work)) if (repo.index[p] !== undefined) delete work[p];
-  return { ...repo, index: files, work: { ...work, ...files } };
+/** Folds a change into the commit HEAD is on, for squash and fixup. */
+function fold(repo: Repo, files: Files, p: Pick): Repo {
+  const head = repo.commits[headId(repo)!];
+  const message = p.message ?? (p.action === 'fixup' ? head.message : `${head.message}\n\n${repo.commits[p.id].message}`);
+  return addCommit(repo, { parents: head.parents, message, files, from: p.id }, 'rebase').repo;
 }
 
 function replay(repo: Repo, op: RebaseOp, out: Line[]): Step {
   let r = repo;
   const todo = [...op.todo];
   while (todo.length) {
-    const id = todo.shift()!;
+    const p = todo.shift()!;
+    if (p.action === 'drop') continue;
+    const { id } = p;
     const c = r.commits[id];
+    const folding = p.action === 'squash' || p.action === 'fixup';
+    // Untouched commits at the start of the list keep their identity.
+    if (!folding && c.parents[0] === headId(r) && (p.message ?? c.message) === c.message) {
+      r = moveHead(carry(r, c.files), id);
+      continue;
+    }
     const parent = c.parents[0] ? r.commits[c.parents[0]].files : {};
     const ours = headFiles(r);
     const label = `${short(id)} (${subject(c)})`;
     const m = mergeTrees(parent, ours, c.files, 'HEAD', label);
-    if (m.conflicts.length) {
-      const next = carry(r, m.files);
-      const index = { ...next.index };
-      for (const k of m.conflicts) if (ours[k.path] === undefined) delete index[k.path]; else index[k.path] = ours[k.path];
-      return {
-        ok: true,
-        repo: { ...next, index, op: { ...op, current: id, todo, conflicts: m.conflicts.map(k => k.path) } },
-        out: [...out, ...m.conflicts.flatMap(k => [line(`Auto-merging ${k.path}`), conflictLine(k, 'HEAD', label)]),
-          line(`error: could not apply ${short(id)}... ${subject(c)}`, 'warn'),
-          hint('Resolve all conflicts, mark them with "git add <file>",'), hint('then run "git rebase --continue".'),
-          hint('To go back to where you started, run "git rebase --abort".')],
-      };
+    if (m.conflicts.length) return {
+      ok: true,
+      repo: { ...withConflicts(r, m, ours), op: { ...op, current: id, action: p.action, message: p.message, todo, conflicts: m.conflicts.map(k => k.path) } },
+      out: [...out, ...m.conflicts.flatMap(k => [line(`Auto-merging ${k.path}`), conflictLine(k, 'HEAD', label)]),
+        line(`error: could not apply ${short(id)}... ${subject(c)}`, 'warn'),
+        hint('Resolve all conflicts, mark them with "git add <file>",'), hint('then run "git rebase --continue".'),
+        hint('To go back to where you started, run "git rebase --abort".')],
+    };
+    if (folding) { r = fold(carry(r, m.files), m.files, p); continue; }
+    if (!changedPaths(ours, m.files).length && changedPaths(parent, c.files).length) {
+      out.push(line(`dropping ${short(id)} ${subject(c)} -- patch contents already upstream`, 'dim'));
+      continue;
     }
-    if (!changedPaths(ours, m.files).length) {
-      const wasEmpty = !changedPaths(parent, c.files).length;
-      if (!wasEmpty) {
-        out.push(line(`dropping ${short(id)} ${subject(c)} -- patch contents already upstream`, 'dim'));
-        continue;
-      }
-    }
-    r = addCommit(carry(r, m.files), { parents: [headId(r)!], message: c.message, files: m.files, from: id }, 'rebase').repo;
+    r = addCommit(carry(r, m.files), { parents: [headId(r)!], message: p.message ?? c.message, files: m.files, from: id }, 'rebase').repo;
   }
   const tip = headId(r)!;
   const landed: Repo = {
     ...r, op: null,
     ...(op.branch ? { branches: { ...r.branches, [op.branch]: tip }, head: { type: 'branch' as const, name: op.branch } } : {}),
   };
-  return done({ ...landed, reflog: log(landed, 'rebase', tip) }, ...out, line(`Successfully rebased and updated ${op.branch ? `refs/heads/${op.branch}` : 'detached HEAD'}.`, 'good'));
+  return done({ ...landed, reflog: log(landed, 'rebase', tip, `returning to ${op.branch || short(tip)}`) }, ...out, line(`Successfully rebased and updated ${op.branch ? `refs/heads/${op.branch}` : 'detached HEAD'}.`, 'good'));
+}
+
+/** Detaches onto `onto` and starts replaying `todo`. */
+function beginRebase(repo: Repo, onto: string, todo: Pick[]): Step {
+  const stop = refuse(repo, { local: [], fresh: blockers(repo, repo.commits[onto].files).fresh }, 'checkout');
+  if (stop) return stop;
+  const start: Repo = { ...carry(repo, repo.commits[onto].files), head: { type: 'detached', id: onto } };
+  return replay(start, { kind: 'rebase', onto, branch: headBranch(repo) ?? '', origHead: headId(repo)!, current: '', action: 'pick', todo, conflicts: [] }, []);
+}
+
+/** Carries out the choices made in the interactive rebase editor. */
+export function applyPlan(world: World, plan: Plan): Result {
+  const repo = currentRepo(world);
+  const kept = plan.items.filter(p => p.action !== 'drop');
+  if (!repo) return no(world, 'fatal: not a git repository');
+  if (kept.length && (kept[0].action === 'squash' || kept[0].action === 'fixup')) return no(world, `error: cannot '${kept[0].action}' without a previous commit`);
+  if (plan.items.some(p => p.action === 'reword' && !p.message?.trim())) return no(world, 'Aborting commit due to empty commit message.');
+  const s = beginRebase(repo, plan.onto, plan.items);
+  return { world: s.ok ? setRepo(world, s.repo) : world, out: s.out, ok: s.ok };
 }
 
 const rebase: Cmd = (repo, args) => {
@@ -326,7 +277,9 @@ const rebase: Cmd = (repo, args) => {
     if (op.conflicts.length) return fail(repo, ...op.conflicts.map(p => `${p}: needs merge`), 'You must edit all merge conflicts and then', 'mark them as resolved using git add');
     let r: Repo = repo;
     const out: Line[] = [];
-    if (op.current && changedPaths(headFiles(r), r.index).length) {
+    if (op.current && changedPaths(headFiles(r), r.index).length && (op.action === 'squash' || op.action === 'fixup')) {
+      r = fold({ ...r, op: null }, r.index, { action: op.action, id: op.current, message: op.message });
+    } else if (op.current && changedPaths(headFiles(r), r.index).length) {
       const c = commit(r, []);
       if (!c.ok) return c;
       r = c.repo; out.push(...c.out);
@@ -334,8 +287,7 @@ const rebase: Cmd = (repo, args) => {
     if (changedPaths(r.index, r.work).some(p => r.index[p] !== undefined)) return fail(repo, 'error: you have unstaged changes', hint('stage them with "git add <file>" first'));
     return replay({ ...r, op: null }, op, out);
   }
-  if (args.some(a => a === '-i' || a === '--interactive')) return fail(repo, "Interactive rebase is real, but this terminal can't open its editor yet.");
-  const bad = unknownFlag(repo, 'rebase', args, []);
+  const bad = unknownFlag(repo, 'rebase', args, ['-i', '--interactive']);
   if (bad) return bad;
   if (repo.op) return fail(repo, `fatal: a ${repo.op.kind} is already in progress`, hint('finish or abort it first'));
   const names = wordsOf(args);
@@ -354,13 +306,15 @@ const rebase: Cmd = (repo, args) => {
   const upstream = reachable(repo, onto);
   const mine = history(repo, at).filter(c => !upstream.has(c.id)).reverse();
   const branch = headBranch(repo) ?? '';
+  if (args.includes('-i') || args.includes('--interactive')) {
+    const items: Pick[] = mine.filter(c => c.parents.length < 2).map(c => ({ action: 'pick', id: c.id }));
+    if (!items.length) return fail(repo, 'error: nothing to do', hint(`${names[0]} already contains every commit on this branch. Name an older one, such as HEAD~3`));
+    return { ...done(repo, line('hint: Waiting for the rebase editor...', 'hint')), plan: { onto, items } };
+  }
   if (upstream.size && isAncestor(repo, onto, at) && mine.every(c => c.parents.length < 2)) return done(repo, line(branch ? `Current branch ${branch} is up to date.` : 'HEAD is up to date.'));
   if (!mergeBase(repo, onto, at) && !mine.length) return fail(repo, 'fatal: no common history');
 
-  const stop = refuse(repo, { local: [], fresh: blockers(repo, repo.commits[onto].files).fresh }, 'checkout');
-  if (stop) return stop;
-  const start: Repo = { ...carry(repo, repo.commits[onto].files), head: { type: 'detached', id: onto } };
-  return replay(start, { kind: 'rebase', onto, branch, origHead: at, current: '', todo: mine.filter(c => c.parents.length < 2).map(c => c.id), conflicts: [] }, []);
+  return beginRebase(repo, onto, mine.filter(c => c.parents.length < 2).map(c => ({ action: 'pick', id: c.id })));
 };
 
 const branchCmd: Cmd = (repo, args) => {
@@ -427,7 +381,7 @@ const checkout: Cmd = (repo, args) => {
   if (!names.length) return fail(repo, 'fatal: tell checkout which branch or file you want');
   const side = args.includes('--ours') ? 'ours' : args.includes('--theirs') ? 'theirs' : null;
   if (side) {
-    const theirs = repo.op?.kind === 'merge' ? repo.op.theirs : repo.op?.current;
+    const theirs = !repo.op || repo.op.kind === 'stash' ? undefined : repo.op.kind === 'merge' ? repo.op.theirs : repo.op.current;
     const work = { ...repo.work };
     for (const p of names) {
       if (!isConflicted(repo, p) || !theirs) return fail(repo, `error: path '${p}' is not in conflict`);
@@ -488,7 +442,7 @@ const reset: Cmd = (repo, args) => {
     for (const p of [...Object.keys(repo.index), ...repo.op?.conflicts ?? []]) delete work[p];
     r = { ...r, work: { ...work, ...target } };
   }
-  r = { ...r, reflog: log(r, 'reset', id) };
+  r = { ...r, reflog: log(r, 'reset', id, `moving to ${names[0] ?? 'HEAD'}`) };
   return done(r, ...(mode === '--hard' ? [line(`HEAD is now at ${short(id)} ${subject(repo.commits[id])}`)] : mode === '--mixed' ? changedAfterReset(r) : []));
 };
 
@@ -572,52 +526,13 @@ const config: Cmd = (repo, args) => {
   return done({ ...repo, config: { ...repo.config, [key]: value } });
 };
 
-const remote: Cmd = (repo, args) => {
-  const [verb, name, url] = wordsOf(args);
-  if (!verb) return done(repo, ...(repo.origin ? (args.includes('-v') ? [line(`origin  ${repo.origin.url} (fetch)`), line(`origin  ${repo.origin.url} (push)`)] : [line('origin')]) : []));
-  if (verb === 'add') {
-    if (name && name !== 'origin') return fail(repo, "this terminal supports one remote, named 'origin'");
-    if (!name || !url) return fail(repo, 'usage: git remote add origin <url>');
-    if (repo.origin) return fail(repo, 'error: remote origin already exists.');
-    return done({ ...repo, origin: { url, branches: {} } });
-  }
-  if ((verb === 'remove' || verb === 'rm') && name) return repo.origin && name === 'origin' ? done({ ...repo, origin: null }) : fail(repo, `error: No such remote: '${name}'`);
-  return fail(repo, `error: unknown subcommand: ${verb}`);
-};
-
-const push: Cmd = (repo, args) => {
-  const bad = unknownFlag(repo, 'push', args, ['-u', '--set-upstream', '-f', '--force', '--force-with-lease']);
-  if (bad) return bad;
-  if (!repo.origin) return fail(repo, 'fatal: No configured push destination.', hint('connect one with "git remote add origin <url>"'));
-  const [name, ref] = wordsOf(args);
-  if (name && name !== 'origin') return fail(repo, `fatal: '${name}' does not appear to be a git repository`);
-  const branch = ref ?? headBranch(repo);
-  const id = branch ? repo.branches[branch] : undefined;
-  if (!branch || !id) return fail(repo, `error: src refspec ${branch ?? 'HEAD'} does not match any`);
-  const old = repo.origin.branches[branch];
-  if (!old && !name && !args.includes('-u')) return fail(repo, `fatal: The current branch ${branch} has no upstream branch.`, hint(`to push it, use: git push --set-upstream origin ${branch}`));
-  if (old === id) return done(repo, line('Everything up-to-date'));
-  const force = args.some(a => a === '-f' || a.startsWith('--force'));
-  const ff = !old || isAncestor(repo, old, id);
-  if (!ff && !force) return fail(repo, `To ${repo.origin.url}`, ` ! [rejected]        ${branch} -> ${branch} (non-fast-forward)`, `error: failed to push some refs to '${repo.origin.url}'`,
-    hint('the remote has commits your branch no longer contains'), hint('after a rebase, "git push --force-with-lease" replaces them'));
-  const r: Repo = { ...repo, origin: { ...repo.origin, branches: { ...repo.origin.branches, [branch]: id } } };
-  return done(r, line(`To ${repo.origin.url}`), line(!old ? ` * [new branch]      ${branch} -> ${branch}` : ` ${ff ? ' ' : '+'} ${short(old)}${ff ? '..' : '...'}${short(id)}  ${branch} -> ${branch}${ff ? '' : ' (forced update)'}`, ff ? 'good' : 'warn'));
-};
-
-const pull: Cmd = repo => {
-  const b = headBranch(repo);
-  if (!b || !repo.origin?.branches[b]) return fail(repo, 'There is no tracking information for the current branch.');
-  return merge(repo, [`origin/${b}`]);
-};
-
 const GIT: Record<string, Cmd> = {
   add, commit, merge, rebase, branch: branchCmd, switch: switchCmd, checkout, restore, reset, rm, status, diff,
-  log: logCmd, show, config, remote, push, pull,
-  fetch: repo => (repo.origin ? done(repo) : fail(repo, 'fatal: No remote repository specified.')),
+  log: logCmd, show, config, remote, push, fetch, pull: pull(merge, rebase),
+  stash, tag, reflog, 'cherry-pick': cherryPick(commit), revert: revert(commit),
 };
 
-const REAL_BUT_MISSING = ['stash', 'tag', 'cherry-pick', 'revert', 'reflog', 'bisect', 'blame', 'mv', 'clean', 'worktree', 'submodule', 'grep', 'gc', 'fsck'];
+const REAL_BUT_MISSING = ['bisect', 'blame', 'mv', 'clean', 'worktree', 'submodule', 'grep', 'gc', 'fsck'];
 
 export const HELP: [string, string][] = [
   ['git init', 'start a repository here'],
@@ -632,7 +547,13 @@ export const HELP: [string, string][] = [
   ['git merge <branch>', 'join a branch into this one'],
   ['git rebase <branch>', 'replay this branch on another'],
   ['git reset [--hard] <commit>', 'move this branch'],
-  ['git push', 'send commits to origin'],
+  ['git rebase -i <commit>', 'edit, combine or drop commits'],
+  ['git stash / git stash pop', 'put changes aside, bring them back'],
+  ['git cherry-pick <commit>', 'copy one commit here'],
+  ['git revert <commit>', 'undo a commit with a new one'],
+  ['git reflog', 'everywhere you have been'],
+  ['git tag <name>', 'name a commit for good'],
+  ['git push / git pull / git fetch', 'exchange commits with origin'],
   ['ls, cat, cd, touch, rm, echo "text" > file', 'work with files'],
   ['edit <file>', 'open a file in the editor'],
   ['clear', 'clear the screen'],
@@ -692,7 +613,7 @@ function clone(w: World, args: string[]): Result {
     files = { ...files, ...change };
     repo = addCommit(repo, { parents: headId(repo) ? [headId(repo)!] : [], message, files }, 'clone').repo;
   }
-  repo = { ...repo, index: files, work: files, origin: { url, branches: { main: headId(repo)! } } };
+  repo = { ...repo, index: files, work: files, origin: newRemote(url, { main: headId(repo)! }), reflog: [{ branch: 'main', action: 'clone', id: headId(repo)!, note: `from ${url}` }] };
   return good({ ...w, folders: { ...w.folders, [path]: { files: {}, repo } } },
     line(`Cloning into '${name}'...`), line('remote: Counting objects: 9, done.', 'dim'), line('Receiving objects: 100% (9/9), done.', 'good'));
 }
@@ -715,7 +636,7 @@ function git(w: World, args: string[]): Result {
     return no(w, 'fatal: not a git repository (or any of the parent directories): .git', hint(w.folders[w.cwd] && Object.keys(w.folders).some(f => f.startsWith(w.cwd + '/')) ? 'go into a folder with "cd <name>", or start a repository with "git init"' : 'start one here with "git init"'));
   }
   const s = run(repo, rest);
-  return { world: s.ok ? setRepo(w, s.repo) : w, out: s.out, ok: s.ok };
+  return { world: s.ok || s.keep ? setRepo(w, s.repo) : w, out: s.out, ok: s.ok, plan: s.plan };
 }
 
 function runCommand(w: World, { args, redirect }: Command): Result {
