@@ -65,8 +65,8 @@ export function WorldMap() {
             return <li key={z.id}>{unlocked ? <Link href={`/zone/${z.id}`} id={`stop-${z.id}`} className={cls} style={place(i)}>{inside}</Link> : <span id={`stop-${z.id}`} className={cls} style={place(i)}>{inside}</span>}</li>;
           })}
           <li>{master
-            ? <Link href="/challenge/master" id="stop-master" className={`map-stop ${won ? 'is-clear' : 'is-next'}`} style={place(6)}>{!won && <span className="map-you"><Sprite name="traveler" size={44} /></span>}<span className="map-pin"><Sprite name="master" size={48} /></span><span className="map-sign"><b>Master trial</b>{won ? 'Won' : 'The last challenge'}</span></Link>
-            : <span className="map-stop is-locked" style={place(6)}><span className="map-pin"><Sprite name="lock" size={36} /></span></span>}</li>
+            ? <Link href="/challenge/master" id="stop-master" className={`map-stop ${won ? 'is-clear' : 'is-next'}`} style={place(ZONES.length)}>{!won && <span className="map-you"><Sprite name="traveler" size={44} /></span>}<span className="map-pin"><Sprite name="master" size={48} /></span><span className="map-sign"><b>Master trial</b>{won ? 'Won' : 'The last challenge'}</span></Link>
+            : <span className="map-stop is-locked" style={place(ZONES.length)}><span className="map-pin"><Sprite name="lock" size={36} /></span></span>}</li>
         </ol>
       </div>
       {!Object.keys(progress.scores).length && (

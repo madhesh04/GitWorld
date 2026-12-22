@@ -76,10 +76,11 @@ export function refsAt(repo: Repo, id: string): string[] {
   return refs;
 }
 
-export function logOutput(repo: Repo, opts: { oneline: boolean; graph: boolean; all: boolean; max: number; from: string | null }): Line[] {
+export function logOutput(repo: Repo, opts: { oneline: boolean; graph: boolean; all: boolean; max: number; from: string | null; without?: string | null }): Line[] {
   const ids = new Set<string>();
   const tips = opts.all ? [opts.from, ...Object.values(repo.branches), ...Object.values(repo.origin?.branches ?? {})] : [opts.from];
   for (const t of tips) for (const x of reachable(repo, t)) ids.add(x);
+  for (const x of reachable(repo, opts.without)) ids.delete(x);
   const commits = [...ids].map(i => repo.commits[i]).sort((a, b) => b.seq - a.seq).slice(0, opts.max);
   const out: Line[] = [];
   let cols: string[] = [];
@@ -185,13 +186,13 @@ export function statusOutput(repo: Repo, shortForm = false): Line[] {
 
   if (staged.length) {
     out.push(line('Changes to be committed:'));
-    if (!repo.op || repo.op.kind === 'rebase' || repo.op.kind === 'stash') out.push(line(at ? '  (use "git restore --staged <file>..." to unstage)' : '  (use "git rm --cached <file>..." to unstage)', 'dim'));
+    if (!repo.op || repo.op.kind === 'rebase' || repo.op.kind === 'stash' || repo.op.kind === 'revert') out.push(line(at ? '  (use "git restore --staged <file>..." to unstage)' : '  (use "git rm --cached <file>..." to unstage)', 'dim'));
     out.push(...staged.map(p => line(PAD + KIND[kind(head, repo.index, p)] + p, 'good')), line(''));
   }
   if (conflicts.length) {
     const labels = conflicts.map(p => conflictLabel(repo, p));
     const removal = labels.some(l => l.startsWith('deleted'));
-    out.push(line('Unmerged paths:'), ...(repo.op!.kind !== 'stash' ? [] : [line('  (use "git restore --staged <file>..." to unstage)', 'dim')]),
+    out.push(line('Unmerged paths:'), ...(repo.op!.kind !== 'stash' && repo.op!.kind !== 'revert' ? [] : [line('  (use "git restore --staged <file>..." to unstage)', 'dim')]),
       line(removal ? '  (use "git add/rm <file>..." as appropriate to mark resolution)' : '  (use "git add <file>..." to mark resolution)', 'dim'),
       ...conflicts.map((p, i) => line(PAD + labels[i] + p, 'bad')), line(''));
   }

@@ -1,5 +1,5 @@
-import { GithubAuthProvider, getAdditionalUserInfo, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { GithubAuthProvider, getAdditionalUserInfo, deleteUser, onAuthStateChanged, reauthenticateWithPopup, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { deleteDoc, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { mergeProgress, parseProgress, serialize, type Progress } from '@/lib/game/progress';
 import { auth, db } from './config';
 
@@ -17,6 +17,16 @@ export async function signIn(): Promise<void> {
   // The handle is only available at sign-in; Firebase keeps just the numeric GitHub id.
   const handle = getAdditionalUserInfo(result)?.username;
   if (handle) localStorage.setItem(HANDLE + result.user.uid, handle);
+}
+
+/** Confirms with GitHub, then deletes the save and the account, in that order so no save is left without an owner. */
+export async function eraseAccount(account: Account): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || user.uid !== account.uid) throw new Error('not signed in');
+  await reauthenticateWithPopup(user, new GithubAuthProvider());
+  await deleteDoc(doc(db, 'users', account.uid));
+  localStorage.removeItem(HANDLE + account.uid);
+  await deleteUser(user);
 }
 
 export const signOutAccount = () => signOut(auth);

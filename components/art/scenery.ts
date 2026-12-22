@@ -24,8 +24,10 @@ const BIOME: Record<ZoneId, Biome> = {
   branch: { ground: ['#3f8f5a', '#35804f', '#4c9f66'], path: ['#c9a876', '#9a7d53'], coast: '#c9b57d' },
   merge: { ground: ['#b8955f', '#a88552', '#c8a66f'], path: ['#e8d2a0', '#b7996a'], coast: '#e0c88f' },
   rebase: { ground: ['#6a5aa8', '#5d4e98', '#7a6aba'], path: ['#d9cdf5', '#a797d6'], coast: '#8f80c8' },
+  remote: { ground: ['#8fb0a4', '#80a296', '#a0c0b3'], path: ['#b98a5a', '#85603c'], coast: '#e6d6a6' },
+  rescue: { ground: ['#4b6a63', '#405c56', '#577a71'], path: ['#d8cfb4', '#9d947c'], coast: '#2e443f' },
 };
-const ORDER: ZoneId[] = ['init', 'stage', 'forge', 'branch', 'merge', 'rebase'];
+const ORDER: ZoneId[] = ['init', 'stage', 'forge', 'branch', 'merge', 'rebase', 'remote', 'rescue'];
 
 const px = (c: Ctx, x: number, y: number, w: number, h: number, color: string) => { c.fillStyle = color; c.fillRect(Math.round(x), Math.round(y), w, h); };
 
@@ -98,6 +100,30 @@ function temple(c: Ctx, x: number, y: number) {
 }
 function lantern(c: Ctx, x: number, y: number) { px(c, x, y - 7, 1, 7, '#4a3f7a'); px(c, x - 1, y - 9, 3, 3, '#f2b33d'); px(c, x, y - 8, 1, 1, '#fff3c4'); }
 
+function crate(c: Ctx, x: number, y: number) { px(c, x - 4, y, 9, 1, 'rgba(20,20,43,.25)'); px(c, x - 4, y - 7, 8, 7, '#a8763f'); px(c, x - 4, y - 7, 8, 1, '#d6a566'); px(c, x - 4, y - 4, 8, 1, '#7a5230'); px(c, x - 1, y - 7, 1, 7, '#7a5230'); }
+function barrel(c: Ctx, x: number, y: number) { px(c, x - 3, y, 7, 1, 'rgba(20,20,43,.25)'); px(c, x - 3, y - 7, 6, 7, '#8a5a34'); px(c, x - 2, y - 8, 4, 1, '#c08a55'); px(c, x - 3, y - 5, 6, 1, '#4d4a52'); px(c, x - 3, y - 2, 6, 1, '#4d4a52'); }
+function ship(c: Ctx, x: number, y: number) {
+  px(c, x - 19, y - 3, 39, 7, '#4d9fd0'); px(c, x - 21, y, 43, 2, '#bfe6f2');
+  for (let i = 0; i < 7; i++) px(c, x - 15 + i, y - 7 + i, 31 - i * 2, 1, i < 2 ? '#c98d52' : '#7c4a2c');
+  px(c, x - 1, y - 32, 2, 25, '#5b3a28');
+  for (let i = 0; i < 15; i++) { px(c, x + 2, y - 30 + i, 3 + Math.round(Math.sin(i / 14 * Math.PI) * 9), 1, i % 5 === 4 ? '#e0d3b4' : '#fbf3df'); px(c, x - 4 - Math.round(i * 0.55), y - 28 + i, 2 + Math.round(i * 0.55), 1, '#eadfc4'); }
+  px(c, x, y - 36, 7, 3, '#d94a4a');
+}
+function crane(c: Ctx, x: number, y: number) {
+  px(c, x - 6, y, 14, 1, 'rgba(20,20,43,.25)'); px(c, x - 5, y - 4, 11, 4, '#6d6470'); px(c, x - 1, y - 30, 3, 26, '#d99b3a'); px(c, x - 1, y - 30, 1, 26, '#f2c469');
+  px(c, x - 1, y - 31, 20, 2, '#d99b3a'); for (let i = 0; i < 9; i++) px(c, x + 2 + i, y - 22 - i, 1, 2, '#b57c28');
+  px(c, x + 17, y - 29, 1, 13, '#3a3a44'); px(c, x + 14, y - 16, 7, 5, '#a8763f');
+}
+function lighthouse(c: Ctx, x: number, y: number) {
+  px(c, x - 10, y, 21, 2, 'rgba(10,20,18,.4)');
+  for (let i = 0; i < 36; i++) { const h = 4 + Math.floor(i / 9), red = Math.floor(i / 7) % 2 === 1; px(c, x - h, y - 36 + i, h, 1, red ? '#d9534a' : '#fbf6e8'); px(c, x, y - 36 + i, h, 1, red ? '#a93a38' : '#d3cdbd'); }
+  px(c, x - 6, y - 38, 12, 2, '#33413d'); px(c, x - 4, y - 44, 8, 6, '#ffe28a'); px(c, x - 1, y - 44, 2, 6, '#fffbe0');
+  px(c, x - 5, y - 46, 10, 2, '#a93a38'); px(c, x - 3, y - 48, 6, 2, '#d9534a'); px(c, x - 2, y - 6, 4, 6, '#5b3a28');
+  for (let i = 0; i < 26; i++) { if (i % 2) continue; px(c, x - 6 - i, y - 42 - Math.floor(i / 6), 1, 3 + Math.floor(i / 3), 'rgba(255,236,160,.5)'); px(c, x + 5 + i, y - 42 - Math.floor(i / 6), 1, 3 + Math.floor(i / 3), 'rgba(255,236,160,.5)'); }
+}
+function crag(c: Ctx, x: number, y: number) { for (let i = 0; i < 11; i++) { const h = 2 + Math.floor(i * 0.6); px(c, x - h, y - 11 + i, h, 1, '#7f958e'); px(c, x, y - 11 + i, h, 1, '#33504a'); } }
+function rowboat(c: Ctx, x: number, y: number) { px(c, x - 7, y - 4, 15, 1, '#e0b070'); px(c, x - 6, y - 3, 13, 2, '#9a5f38'); px(c, x - 4, y - 1, 9, 1, '#6b4028'); }
+
 type Draw = (c: Ctx, x: number, y: number) => void;
 /** Small things scattered over each biome, with how often they appear. */
 const SCATTER: Record<ZoneId, [number, Draw][]> = {
@@ -106,6 +132,8 @@ const SCATTER: Record<ZoneId, [number, Draw][]> = {
   forge: [[0.16, (c, x, y) => lava(c, x, y, 3 + Math.floor(noise(x, y) * 3))], [0.42, (c, x, y) => rock(c, x, y, '#7c626a', '#3a2934')], [0.5, (c, x, y) => pine(c, x, y, '#241a26', '#3a2934')]],
   branch: [[0.42, (c, x, y) => pine(c, x, y, '#1f5a3c', '#2f7a50')], [0.72, tree], [0.8, (c, x, y) => tuft(c, x, y, '#2c7048')]],
   merge: [[0.1, (c, x, y) => flag(c, x, y, '#d94a4a', '#a83440')], [0.2, (c, x, y) => flag(c, x, y, '#5a7be6', '#3f59b5')], [0.28, ruin], [0.4, (c, x, y) => rock(c, x, y, '#d8c39a', '#8d7450')], [0.52, (c, x, y) => tuft(c, x, y, '#8a7040')]],
+  remote: [[0.14, crate], [0.25, barrel], [0.33, rowboat], [0.42, (c, x, y) => rock(c, x, y, '#cfdcd4', '#6f8a80')], [0.5, (c, x, y) => tuft(c, x, y, '#5d8474')]],
+  rescue: [[0.24, crag], [0.36, (c, x, y) => pine(c, x, y, '#1c3a33', '#2c5248')], [0.46, (c, x, y) => tuft(c, x, y, '#7fa394')], [0.52, (c, x, y) => rock(c, x, y, '#93aaa2', '#2f4943')], [0.55, lantern]],
   rebase: [[0.14, (c, x, y) => column(c, x, y, 7 + Math.floor(noise(x, y) * 8))], [0.24, lantern], [0.36, (c, x, y) => tuft(c, x, y, '#9d8be0')], [0.44, (c, x, y) => rock(c, x, y, '#a99ad8', '#4a3d80')]],
 };
 /** Set pieces near each stop, offset from it. */
@@ -115,12 +143,14 @@ const LANDMARKS: Record<ZoneId, [number, number, Draw][]> = {
   forge: [[38, 2, volcano], [-34, 14, anvil]],
   branch: [[-32, -6, tree], [-42, 4, tree], [-26, 8, (c, x, y) => pine(c, x, y, '#1f5a3c', '#2f7a50')], [34, -4, tree], [44, 6, tree], [30, 12, (c, x, y) => pine(c, x, y, '#1f5a3c', '#2f7a50')]],
   merge: [[-40, 0, (c, x, y) => tent(c, x, y, '#d94a4a', '#a83440')], [-28, 10, (c, x, y) => flag(c, x, y, '#d94a4a', '#a83440')], [40, 0, (c, x, y) => tent(c, x, y, '#5a7be6', '#3f59b5')], [28, 10, (c, x, y) => flag(c, x, y, '#5a7be6', '#3f59b5')], [0, -34, ruin]],
+  remote: [[-46, 6, ship], [38, 6, crane], [28, 16, crate], [50, 18, barrel]],
+  rescue: [[60, 8, lighthouse], [-34, 2, crag], [-44, 10, crag], [-30, 18, rowboat]],
   rebase: [[0, -26, temple], [-34, 8, column], [36, 8, column]],
 };
 
 export interface MapGeometry { w: number; h: number; band: number; stops: { x: number; y: number }[]; roadX: (y: number) => number }
 
-/** Stops are the six zones, then the summit. */
+/** Stops are the zones, then the summit. */
 export function mapGeometry(w: number, band = 118): MapGeometry {
   const h = band * ORDER.length + 74;
   const sway = Math.min(w * 0.17, 70);
@@ -136,7 +166,7 @@ export function drawMap(c: Ctx, g: MapGeometry, lit: number) {
   const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
   const colors = new Map<string, number[]>();
   const col = (hex: string) => colors.get(hex) ?? colors.set(hex, rgb(hex)).get(hex)!;
-  const zoneAt = (x: number, y: number) => ORDER[Math.max(0, Math.min(5, Math.floor((y + (smooth(x, y, 13, 3) - 0.5) * 26) / band)))];
+  const zoneAt = (x: number, y: number) => ORDER[Math.max(0, Math.min(ORDER.length - 1, Math.floor((y + (smooth(x, y, 13, 3) - 0.5) * 26) / band)))];
   // Narrow screens keep almost all of their width as land.
   const margin = w < 180 ? 3 : w * 0.1;
   const shore = (x: number, y: number) => {
@@ -164,7 +194,7 @@ export function drawMap(c: Ctx, g: MapGeometry, lit: number) {
 
   const things: { x: number; y: number; draw: Draw }[] = [];
   const clearOf = (x: number, y: number, gap: number) => g.stops.every(s => Math.abs(s.x - x) > gap + 12 || Math.abs(s.y - y) > 22);
-  g.stops.slice(0, 6).forEach((s, i) => LANDMARKS[ORDER[i]].forEach(([dx, dy, draw]) => {
+  g.stops.slice(0, ORDER.length).forEach((s, i) => LANDMARKS[ORDER[i]].forEach(([dx, dy, draw]) => {
     const x = Math.round(s.x + dx * (w < 180 ? 0.82 : 1.15)), y = Math.round(s.y + dy);
     if (x > 10 && x < w - 10) things.push({ x, y, draw });
   }));
@@ -179,9 +209,9 @@ export function drawMap(c: Ctx, g: MapGeometry, lit: number) {
   things.sort((a, b) => a.y - b.y).forEach(t => t.draw(c, t.x, t.y));
 
   // Lanterns of light along the road already travelled.
-  for (let y = g.stops[0].y; y < g.stops[Math.min(lit - 1, 5)].y; y += 7) px(c, roadX(y) - 1, y, 2, 2, '#fff3c4');
+  for (let y = g.stops[0].y; y < g.stops[Math.min(lit, ORDER.length) - 1].y; y += 7) px(c, roadX(y) - 1, y, 2, 2, '#fff3c4');
 
-  if (lit < 6) {
+  if (lit < ORDER.length) {
     const edge = lit * band;
     const d = c.getImageData(0, 0, w, h);
     for (let y = Math.max(0, edge - 24); y < h; y++) for (let x = 0; x < w; x++) {

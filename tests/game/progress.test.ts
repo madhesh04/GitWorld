@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_ITEMS, LESSONS, ZONES } from '@/lib/game/curriculum';
 import { LEVELS, levelFor } from '@/lib/game/levels';
-import { EMPTY, challengeScore, complete, isUnlocked, mergeProgress, parseProgress, serialize, totalXp, visit, type Attempt } from '@/lib/game/progress';
+import { EMPTY, challengeScore, complete, isUnlocked, mergeProgress, dueLessons, parseProgress, recall, serialize, totalXp, visit, type Attempt } from '@/lib/game/progress';
 
 const all = (a: Attempt) => ALL_ITEMS.reduce((p, i) => complete(p, i, a), EMPTY);
 
 describe('XP', () => {
   it('pays lessons what the zone page advertises', () => {
-    expect(LESSONS.reduce((a, l) => a + l.xp, 0)).toBe(3375);
+    expect(LESSONS.reduce((a, l) => a + l.xp, 0)).toBe(4700);
     expect(totalXp(complete(EMPTY, 'git-init'))).toBe(150);
   });
   it('scores a challenge by hints and mistakes', () => {
@@ -24,7 +24,7 @@ describe('XP', () => {
     expect(totalXp(complete(good, 'challenge-init', { hints: 9, mistakes: 9 }))).toBe(270);
   });
   it('makes the top level reachable even with every hint', () => {
-    expect(totalXp(all({ hints: 5, mistakes: 5 }))).toBe(4725);
+    expect(totalXp(all({ hints: 5, mistakes: 5 }))).toBe(6525);
     expect(levelFor(totalXp(all({ hints: 5, mistakes: 5 }))).level).toBe(10);
   });
   it('fills the level bar from 0 to 1 in every level', () => {
@@ -92,4 +92,30 @@ describe('streaks', () => {
     expect(visit(p, new Date(2026, 2, 9, 20)).streakDays).toBe(3);
     expect(visit(p, new Date(2026, 2, 12)).streakDays).toBe(1);
   });
+});
+
+describe('practice', () => {
+  const at = (d: number) => new Date(2026, 11, d, 12);
+  it('comes back after growing gaps, and tomorrow after a miss', () => {
+    let p = complete(EMPTY, 'git-init');
+    expect(dueLessons(p, at(1))).toEqual(['git-init']);
+    p = recall(p, 'git-init', true, at(1));
+    expect(dueLessons(p, at(1))).toEqual([]);
+    expect(p.review['git-init'].due).toBe('2026-12-02');
+    p = recall(p, 'git-init', true, at(2));
+    expect(p.review['git-init'].due).toBe('2026-12-05');
+    p = recall(p, 'git-init', false, at(5));
+    expect(p.review['git-init']).toEqual({ box: 0, last: '2026-12-05', due: '2026-12-06' });
+  });
+  it('pays no XP and only covers finished lessons', () => {
+    const p = recall(complete(EMPTY, 'git-init'), 'git-init', true);
+    expect(totalXp(p)).toBe(150);
+    expect(dueLessons(EMPTY)).toEqual([]);
+  });
+  it('keeps the newest result when saves are combined, in either order', () => {
+    const old = recall(complete(EMPTY, 'git-init'), 'git-init', true, at(1)), fresh = recall(old, 'git-init', false, at(3));
+    expect(mergeProgress(old, fresh).review).toEqual(fresh.review);
+    expect(mergeProgress(fresh, old).review).toEqual(fresh.review);
+  });
+  it('ignores damaged practice data', () => { expect(parseProgress({ review: { 'git-init': null, x: { box: 1 }, 'git-add': { box: 99, due: 'soon', last: '2026-01-01' } } }).review).toEqual({}); });
 });

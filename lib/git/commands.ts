@@ -502,11 +502,14 @@ const logCmd: Cmd = (repo, args) => {
   }
   const bad = unknownFlag(repo, 'log', rest, ['--oneline', '--graph', '--all', '--decorate']);
   if (bad) return bad;
-  const ref = wordsOf(rest)[0];
+  const range = wordsOf(rest)[0]?.match(/^(.*?)\.\.(.*)$/);
+  const without = range ? resolve(repo, range[1] || 'HEAD') : null;
+  if (range && !without) return fail(repo, `fatal: bad revision '${range[0]}'`);
+  const ref = range ? range[2] || 'HEAD' : wordsOf(rest)[0];
   const from = ref ? resolve(repo, ref) : headId(repo);
   if (ref && !from) return fail(repo, `fatal: ambiguous argument '${ref}': unknown revision or path not in the working tree.`);
   if (!from) return fail(repo, `fatal: your current branch '${headBranch(repo)}' does not have any commits yet`);
-  return done(repo, ...logOutput(repo, { oneline: rest.includes('--oneline'), graph: rest.includes('--graph'), all: rest.includes('--all'), max, from }));
+  return done(repo, ...logOutput(repo, { oneline: rest.includes('--oneline'), graph: rest.includes('--graph'), all: rest.includes('--all'), max, from, without }));
 };
 
 const show: Cmd = (repo, args) => {

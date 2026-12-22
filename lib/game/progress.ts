@@ -1,5 +1,5 @@
 import { BADGE_XP, CHALLENGES } from './challenges';
-import { ALL_ITEMS, ZONES, challengeItem, lessonById } from './curriculum';
+import { ALL_ITEMS, LESSONS, ZONES, challengeItem, lessonById } from './curriculum';
 import { LEVELS, levelFor } from './levels';
 
 export interface Progress {
@@ -11,9 +11,14 @@ export interface Progress {
   streakDays: number;
   /** Local calendar day of the last visit, YYYY-MM-DD. */
   streakDate: string;
+  /** When each finished lesson should come back for practice. */
+  review: Record<string, Card>;
 }
 
-export const EMPTY: Progress = { scores: {}, badges: [], bonusXp: 0, streakDays: 0, streakDate: '' };
+/** `box` is how many times in a row it was remembered. Dates are YYYY-MM-DD. */
+export interface Card { box: number; due: string; last: string }
+
+export const EMPTY: Progress = { review: {}, scores: {}, badges: [], bonusXp: 0, streakDays: 0, streakDate: '' };
 
 export interface Attempt { hints: number; mistakes: number }
 
@@ -41,7 +46,7 @@ export const isZoneClear = (p: Progress, zone: string) => {
 
 /** Whether the player may open a zone, lesson or challenge. */
 export function isUnlocked(p: Progress, zone: string, lesson?: string): boolean {
-  if (zone === 'master') return ZONES.every(z => isZoneClear(p, z.id));
+  if (zone === 'master') return isDone(p, 'challenge-master') || ZONES.every(z => isZoneClear(p, z.id));
   const at = ZONES.findIndex(z => z.id === zone);
   if (at < 0) return false;
   if (at > 0 && !isZoneClear(p, ZONES[at - 1].id)) return false;
@@ -89,10 +94,32 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
   const [older, newer] = [a, b].sort((x, y) => x.streakDate.localeCompare(y.streakDate) || x.streakDays - y.streakDays);
   // A save that stopped yesterday continues into one that started today.
   const streakDays = older.streakDate && dayBefore(newer.streakDate) === older.streakDate ? Math.max(newer.streakDays, older.streakDays + 1) : newer.streakDays;
+  const review = { ...a.review };
+  for (const [k, v] of Object.entries(b.review)) {
+    const w = review[k];
+    if (!w || v.last > w.last || (v.last === w.last && v.box < w.box)) review[k] = v;
+  }
   return withBadges({
-    scores, badges: [...new Set([...a.badges, ...b.badges])],
+    review, scores, badges: [...new Set([...a.badges, ...b.badges])],
     bonusXp: Math.max(a.bonusXp, b.bonusXp), streakDays, streakDate: newer.streakDate,
   });
+}
+
+const GAPS = [1, 3, 7, 16, 35];
+const later = (iso: string, days: number) => { const [y, m, d] = iso.split('-').map(Number); return day(new Date(y, m - 1, d + days)); };
+
+/** Files a practice result. A miss comes back tomorrow; each success waits longer. */
+export function recall(p: Progress, lesson: string, remembered: boolean, now = new Date()): Progress {
+  const today = day(now), old = p.review[lesson];
+  const box = remembered ? Math.min((old?.box ?? 0) + 1, GAPS.length) : 0;
+  return { ...p, review: { ...p.review, [lesson]: { box, last: today, due: later(today, remembered ? GAPS[box - 1] : 1) } } };
+}
+
+/** Finished lessons due for practice, longest overdue first. */
+export function dueLessons(p: Progress, now = new Date()): string[] {
+  const today = day(now);
+  return LESSONS.filter(l => isDone(p, l.id) && (p.review[l.id]?.due ?? '') <= today)
+    .sort((a, b) => (p.review[a.id]?.due ?? '').localeCompare(p.review[b.id]?.due ?? '')).map(l => l.id);
 }
 
 export function visit(p: Progress, now = new Date()): Progress {
@@ -123,15 +150,20 @@ export function parseProgress(raw: unknown): Progress {
   const bonusXp = d.bonusXp === undefined ? Math.max(0, count(d.xp) - known) : count(d.bonusXp);
   const date = typeof d.streakLastDate === 'string' ? d.streakLastDate : typeof d.streakDate === 'string' ? d.streakDate : '';
   const parsed = date && !/^\d{4}-\d\d-\d\d$/.test(date) ? new Date(date) : null;
+  const review: Progress['review'] = {};
+  const isDay = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x);
+  if (d.review && typeof d.review === 'object') for (const [k, v] of Object.entries(d.review as Record<string, Card | null>)) {
+    if (lessonById(k) && v && isDay(v.due) && isDay(v.last)) review[k] = { box: Math.min(count(v.box), GAPS.length), due: v.due, last: v.last };
+  }
   return withBadges({
-    scores, badges, bonusXp, streakDays: count(d.streakDays),
+    review, scores, badges, bonusXp, streakDays: count(d.streakDays),
     streakDate: parsed ? (Number.isNaN(parsed.getTime()) ? '' : day(parsed)) : date,
   });
 }
 
 /** Database form. Keeps the older field names so existing records stay readable. */
 export const serialize = (p: Progress) => ({
-  xp: totalXp(p), level: levelFor(totalXp(p)).level, scores: p.scores, bonusXp: p.bonusXp,
+  xp: totalXp(p), level: levelFor(totalXp(p)).level, scores: p.scores, bonusXp: p.bonusXp, review: p.review,
   completedLessons: Object.keys(p.scores), earnedBadges: p.badges, streakDays: p.streakDays, streakLastDate: p.streakDate,
 });
 

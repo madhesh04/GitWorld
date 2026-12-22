@@ -20,7 +20,7 @@ service cloud.firestore {
           && d.displayName is string && d.displayName.size() <= 200
           && d.avatarUrl is string && d.avatarUrl.size() <= 500;
       }
-      allow get: if isOwner();
+      allow get, delete: if isOwner();
       allow create, update: if isOwner() && valid(request.resource.data);
     }
   }

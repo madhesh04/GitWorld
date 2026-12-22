@@ -8,7 +8,7 @@ Someone who has never used Git can finish the game and then use Git at work, inc
 ## What gets built
 1. **Do, don't scroll.** Every lesson ends with a task in the simulator or a question. Finishing it is what completes the lesson. "Show me how" is always available, so nobody is stuck.
 2. **More of Git:** `stash`, `tag`, `cherry-pick`, `revert`, `reflog` and `HEAD@{n}`, interactive rebase with a visual editor, and a remote that other people push to.
-3. **A seventh land, Remote Harbor:** fetch, pull, push rejections, pull requests with a reviewer, and recovering lost work. Its challenge is one full pull request.
+3. **Two new lands.** Remote Harbor: fetch, pull, refused pushes and pull requests with a reviewer. Lighthouse Point: stash, revert, cherry-pick and recovering lost work. They are new lands, not extra lessons in old ones, so nobody's cleared land reopens.
 4. **A coach.** After repeated failures it reads the repository and says what is wrong. It is free; the paid hints stay.
 5. **Practice.** Finished lessons come back after 1, 3, 7, 16 and 35 days. Anything missed comes back the next day. No XP, so it cannot be farmed.
 6. **Sandbox.** A free terminal and graph with a few starting points.

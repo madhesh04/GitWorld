@@ -8,6 +8,8 @@ import { CommitGraph } from '@/components/git/CommitGraph';
 import { Terminal } from '@/components/git/Terminal';
 import { useSim } from '@/components/git/useSim';
 import { createWorld, currentRepo, exec, headBranch, history, writeFile, type Repo, type World } from '@/lib/git';
+import { LESSONS, ZONES } from '@/lib/game/curriculum';
+import { Footer } from './Footer';
 import { canSignIn, useGame } from './GameProvider';
 
 const start = () => createWorld({ 'map.txt': 'north\n' }, ['git init', 'git add .', 'git commit -m "feat: draw the map"', { 'sword.txt': 'sharp\n' }, 'git add .']);
@@ -61,7 +63,7 @@ export function Landing() {
           <div className="landing-head">
             <div>
               <h1>Learn Git by watching it move</h1>
-              <p>Type a command and see what it does to your history. Then cross six lands, from your first repository to rebasing like you mean it.</p>
+              <p>Type a command and see what it does to your history. Then cross {ZONES.length} lands, from your first repository to rescuing one that went wrong.</p>
             </div>
             <div className="row">
               <Link className="btn" href="/world">{played ? 'Continue playing' : 'Start playing'}</Link>
@@ -90,9 +92,10 @@ export function Landing() {
         <Scene zone="stage" height={52} />
         <div className="about">
           <section><Sprite name="terminal" size={48} /><h2>Commands do something</h2><p>Every branch, merge, conflict and rebase happens in a simulated repository, tested side by side with real Git. Solve a challenge any way that works.</p></section>
-          <section><Sprite name="init" size={48} /><h2>Six lands, in order</h2><p>24 short lessons take you from installing Git to rewriting history. Each land ends with a challenge that opens the next.</p></section>
-          <section><Sprite name="merge" size={48} /><h2>Mistakes are safe here</h2><p>Break a repository, abort a merge, lose a branch. Reset and try again, before it happens at work.</p></section>
+          <section><Sprite name="init" size={48} /><h2>{ZONES.length} lands, in order</h2><p>{LESSONS.length} short lessons, each with something to do. They cover working alone, working with others, and getting out of trouble.</p></section>
+          <section><Sprite name="merge" size={48} /><h2>Mistakes are safe here</h2><p>Break a repository, lose a branch, bring it back. A coach reads your repository and tells you what is wrong. What you missed comes back for practice.</p></section>
         </div>
+        <Footer />
       </main>
     </>
   );
