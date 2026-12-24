@@ -4,9 +4,26 @@
 
 [Play it](https://gitnexa.vercel.app), no account needed.
 
-![The landing page: a terminal beside a live commit graph that has just merged a branch](docs/images/landing.png)
+![Six commands in the terminal: commits appear on the graph, a branch splits off, and a merge joins the two lines again](docs/images/demo.gif)
 
-![The world map, with fog over the lands not yet reached](docs/images/map.png)
+## A look inside
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/lesson.png" alt="A lesson task: a prompt with goals above a terminal, a commit graph and file lanes"><br><b>Lessons you do.</b> Each task ticks itself off as the repository changes.</td>
+    <td width="50%"><img src="docs/images/conflict.png" alt="The file editor open on a merge conflict, with buttons to keep either side or both"><br><b>Real conflicts.</b> Keep one side, keep both, or edit the file yourself.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/rebase.png" alt="After a rebase: two commits on top of main, with the originals faded below"><br><b>Rebasing, visible.</b> The faded commits are the originals that were replaced.</td>
+    <td><img src="docs/images/pull-request.png" alt="A pull request with a reviewer asking for a change to the README"><br><b>A whole pull request.</b> Push, get reviewed, fix it, merge, pull.</td>
+  </tr>
+</table>
+
+![The world map at Remote Harbor, with a ship, crates and a crane, and fog over the land not yet reached](docs/images/map.png)
+
+It works on phones too:
+
+![Three phone screens: the map, a merge conflict lesson, and a practice task](docs/images/phone.png)
 
 ## What is in it
 
